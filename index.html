@@ -1,23 +1,919 @@
-<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chess Academy — Mon répertoire</title><style>
-:root{color-scheme:dark;--bg:#141919;--panel:#202727;--panel2:#282f2e;--line:#394341;--text:#e9efeb;--muted:#a0afa7;--green:#a4d5a5;--light:#e6e5d1;--dark:#799078}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px system-ui, sans-serif}button,input,textarea,select{font:inherit}button{cursor:pointer;border:1px solid var(--line);background:var(--panel2);color:var(--text);border-radius:8px;padding:9px 13px}button:hover{border-color:var(--green)}button.primary{background:var(--green);color:#182a1c;border:0;font-weight:700}button:disabled{opacity:.4;cursor:default}input,select,textarea{width:100%;border:1px solid var(--line);border-radius:8px;background:#171d1c;color:var(--text);padding:10px}textarea{resize:vertical;min-height:110px}header{display:flex;align-items:center;justify-content:space-between;padding:18px 26px;border-bottom:1px solid var(--line);gap:12px;flex-wrap:wrap}.brand{font-size:21px;font-weight:750;letter-spacing:-.6px}.brand span{color:var(--green);margin-right:8px}small,.muted{color:var(--muted)}nav{display:flex;gap:6px;flex-wrap:wrap}nav button{background:transparent;border-color:transparent}nav button.active{background:var(--panel2);color:var(--green)}main{max-width:1180px;margin:auto;padding:26px 20px}h1{font-size:27px;margin:0 0 6px;letter-spacing:-.6px}h2{font-size:18px;margin:0 0 12px}p{line-height:1.55}.top{margin-bottom:20px}.layout{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:20px;align-items:start}.panel{background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:18px}.board{display:grid;grid-template-columns:repeat(8,1fr);width:100%;aspect-ratio:1;border-radius:7px;overflow:hidden}.sq{position:relative;display:grid;place-items:center;padding:0;border:0;border-radius:0;min-width:0;color:#171c18;aspect-ratio:1;line-height:1;font-family:'DejaVu Sans','Segoe UI Symbol','Arial Unicode MS',serif;font-size:clamp(23px,6.3vw,54px);user-select:none;touch-action:manipulation}.sq.light{background:var(--light)}.sq.dark{background:var(--dark)}.sq.last{box-shadow:inset 0 0 0 100px #e0cc435e}.sq.sel{box-shadow:inset 0 0 0 4px #f1ce5a}.sq.target:after{content:'';position:absolute;inset:38%;border-radius:50%;background:#17291f55;pointer-events:none}.sq.capture:after{inset:4%;border:4px solid #17291f66;background:none}.piece.w{color:#fffdf1;text-shadow:0 1px 2px #151b18,1px 0 #151b18,-1px 0 #151b18,0 -1px #151b18}.piece.b{color:#202722;text-shadow:0 1px 0 #e4e6d9}.coord{position:absolute;font:600 10px system-ui;bottom:3px;right:4px;opacity:.65}.rank{position:absolute;font:600 10px system-ui;left:4px;top:3px;opacity:.65}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.between{justify-content:space-between}.section{margin-top:19px;border-top:1px solid var(--line);padding-top:16px}.moves{display:flex;flex-wrap:wrap;gap:5px;max-height:180px;overflow:auto}.moves button{padding:5px 8px;font-size:13px}.moves button.current{border-color:var(--green);color:var(--green)}.branch{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:7px 0}.branch button:first-child{flex:1;text-align:left}.statgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:18px 0}.metric{font-size:30px;font-weight:700;color:var(--green);margin-top:5px}.reps{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}.rep{cursor:pointer}.rep:hover{border-color:var(--green)}.progress{height:7px;border-radius:8px;background:#394441;overflow:hidden;margin:12px 0}.progress>div{background:var(--green);height:100%}.feedback{min-height:55px;padding:12px;border-radius:8px;background:#17211b;margin:12px 0;line-height:1.5}.feedback.bad{background:#3a2323;color:#ffb6b0}.feedback.good{color:var(--green)}.label{display:block;color:var(--muted);font-size:12px;margin:12px 0 5px;text-transform:uppercase;letter-spacing:.6px}.hidden{display:none!important}.warning{color:#f2c583}a{color:var(--green)}@media(max-width:760px){header{padding:13px 15px}main{padding:16px 10px}.layout{grid-template-columns:1fr}.panel{padding:12px}.sq{font-size:clamp(24px,9vw,62px)}.statgrid{gap:7px}.metric{font-size:23px}nav button{font-size:13px;padding:7px}h1{font-size:23px}}
-</style></head><body><header><div class="brand"><span>♞</span>Chess Academy <small style="font-size:11px">V1</small></div><nav id="nav"><button data-tab="home">Vue d’ensemble</button><button data-tab="edit">Répertoire</button><button data-tab="train">Entraînement</button><button data-tab="settings">Sauvegarde</button></nav><small id="saveStatus">Mode local</small></header><main id="main"></main><input type="file" id="importFile" accept="application/json,.json" hidden><script>
-'use strict';
-const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])), files='abcdefgh', other=c=>c==='w'?'b':'w', idx=s=>files.indexOf(s[0])+(8-Number(s[1]))*8, sq=i=>files[i%8]+(8-Math.floor(i/8)), row=i=>i>>3,col=i=>i%8, clone=x=>JSON.parse(JSON.stringify(x));
-function initial(){let b=Array(64).fill(null);['r','n','b','q','k','b','n','r'].forEach((p,i)=>{b[i]='b'+p;b[i+8]='bp';b[i+48]='wp';b[i+56]='w'+p});return {b,t:'w',castle:'KQkq',ep:-1};}
-function attacked(s,i,c){let b=s.b,r=row(i),f=col(i);for(let j=0;j<64;j++){let p=b[j];if(!p||p[0]!==c)continue;let dr=r-row(j),df=f-col(j),a=Math.abs(dr),d=Math.abs(df),t=p[1];if(t==='p'&&dr===(c==='w'?-1:1)&&d===1)return true;if(t==='n'&&a*d===2)return true;if(t==='k'&&Math.max(a,d)===1)return true;if(j===i)continue;if((t==='b'&&a===d)||(t==='r'&&(a===0||d===0))||(t==='q'&&(a===d||a===0||d===0))){let rr=row(j)+Math.sign(dr),ff=col(j)+Math.sign(df),blocked=false;while(rr!==r||ff!==f){if(b[rr*8+ff]){blocked=true;break}rr+=Math.sign(dr);ff+=Math.sign(df)}if(!blocked)return true}}return false;}
-function apply(s,m){let x={b:s.b.slice(),t:other(s.t),castle:s.castle,ep:-1},b=x.b,p=b[m.f],capt=b[m.to];b[m.f]=null;b[m.to]=m.promo?p[0]+m.promo:p;if(p[1]==='p'&&m.to===s.ep&&!capt&&col(m.f)!==col(m.to))b[m.to+(p[0]==='w'?8:-8)]=null;if(p[1]==='p'&&Math.abs(m.to-m.f)===16)x.ep=(m.to+m.f)/2;if(p[1]==='k'){x.castle=x.castle.replace(p[0]==='w'?/[KQ]/g:/[kq]/g,'');if(Math.abs(m.to-m.f)===2){let rf=m.to>m.f?m.f+3:m.f-4,rt=m.to>m.f?m.f+1:m.f-1;b[rt]=b[rf];b[rf]=null}}for(let [n,c] of [[0,'q'],[7,'k'],[56,'Q'],[63,'K']])if(m.f===n||m.to===n)x.castle=x.castle.replace(c,'');return x;}
-function legal(s){let moves=[],b=s.b,c=s.t;function add(f,t,promo){if(t<0||t>63||b[t]?.[0]===c||b[t]?.[1]==='k')return;let m={f,to:t,promo:promo||''},x=apply(s,m),k=x.b.indexOf(c+'k');if(k>=0&&!attacked(x,k,other(c)))moves.push(m)}for(let f=0;f<64;f++){let p=b[f];if(!p||p[0]!==c)continue;let r=row(f),q=col(f),t=p[1];function dest(dr,df){let a=r+dr,d=q+df;return a>=0&&a<8&&d>=0&&d<8?a*8+d:-1}if(t==='p'){let d=c==='w'?-1:1,one=dest(d,0),two=dest(2*d,0);function pawn(z){if(row(z)===0||row(z)===7)for(let pr of ['q','r','b','n'])add(f,z,pr);else add(f,z)}if(one>=0&&!b[one]){pawn(one);if(r===(c==='w'?6:1)&&two>=0&&!b[two])add(f,two)}for(let df of [-1,1]){let z=dest(d,df);if(z>=0&&(b[z]?.[0]===other(c)||z===s.ep))pawn(z)}}else if(t==='n'){for(let [a,d] of [[1,2],[2,1],[-1,2],[-2,1],[1,-2],[2,-1],[-1,-2],[-2,-1]])add(f,dest(a,d))}else{let dirs=t==='b'?[[1,1],[1,-1],[-1,1],[-1,-1]]:t==='r'?[[1,0],[-1,0],[0,1],[0,-1]]:[[1,1],[1,-1],[-1,1],[-1,-1],[1,0],[-1,0],[0,1],[0,-1]];for(let [a,d] of dirs)for(let n=1;n<=(t==='k'?1:7);n++){let z=dest(a*n,d*n);if(z<0)break;add(f,z);if(b[z])break}if(t==='k'&&f===(c==='w'?60:4)&&!attacked(s,f,other(c))){for(let [right,dir,rook] of [[c==='w'?'K':'k',1,f+3],[c==='w'?'Q':'q',-1,f-4]])if(s.castle.includes(right)&&b[rook]===c+'r'&&!b[f+dir]&&!b[f+2*dir]&&(dir===1||!b[f-3])){let transit=apply(s,{f,to:f+dir});if(!attacked(transit,f+dir,other(c)))add(f,f+2*dir)}}}}return moves;}
-const uci=m=>sq(m.f)+sq(m.to)+(m.promo||'');function find(s,u){return legal(s).find(m=>uci(m)===u)}function label(s,m){let p=s.b[m.f][1],cap=!!s.b[m.to]||(p==='p'&&m.to===s.ep&&col(m.f)!==col(m.to));if(p==='k'&&Math.abs(m.to-m.f)===2)return m.to>m.f?'O-O':'O-O-O';let name={p:'',n:'C',b:'F',r:'T',q:'D',k:'R'}[p];let similar=legal(s).filter(x=>x.f!==m.f&&x.to===m.to&&s.b[x.f]===s.b[m.f]);let dis=similar.length?(similar.some(x=>col(x.f)===col(m.f))?similar.some(x=>row(x.f)===row(m.f))?sq(m.f):sq(m.f)[1]:sq(m.f)[0]):'';let x=apply(s,m),check=attacked(x,x.b.indexOf(x.t+'k'),s.t);return name+(p==='p'&&cap?files[col(m.f)]:p==='p'?'':dis)+(cap?'×':'')+sq(m.to)+(m.promo?'='+{q:'D',r:'T',b:'F',n:'C'}[m.promo]:'')+(check?(legal(x).length?'+':'#'):'');}
-const key=path=>path.join(' '), uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);function node(){return {children:[],note:'',stats:{ok:0,bad:0,last:0}}}function rep(name,color){return {id:uid(),name,color,nodes:{'':node()}}}function addLine(r,moves,note=''){let p=[],s=initial();for(let u of moves.split(' ')){let m=find(s,u);if(!m)throw Error('Ligne invalide '+u+' '+key(p));let n=r.nodes[key(p)];if(!n.children.includes(u))n.children.push(u);p.push(u);r.nodes[key(p)]??=node();s=apply(s,m)}if(note)r.nodes[key(p)].note=note;}
-function seed(){let a=rep('Colle classique','w'),b=rep('Caro-Kann','b');addLine(a,'d2d4 d7d5 g1f3 g8f6 e2e3 e7e6 f1d3 c7c5 c2c3 b8c6 b1d2 f8d6 e1g1 e8g8','Exemple de structure : préparer e4, selon les circonstances.');addLine(a,'d2d4 d7d5 g1f3 g8f6 e2e3 e7e6 f1d3 f8d6 e1g1 e8g8 c2c3','Développer les pièces et préparer e4.');addLine(a,'d2d4 g8f6 g1f3 e7e6 e2e3 d7d5 f1d3','Retour à une structure de Colle.');addLine(b,'e2e4 c7c6 d2d4 d7d5 e4e5 c8f5 g1f3 e7e6','Avance : sortir le fou avant ...e6.');addLine(b,'e2e4 c7c6 d2d4 d7d5 e4d5 c6d5 f1d3 b8c6','Échange : développement naturel.');addLine(b,'e2e4 c7c6 d2d4 d7d5 b1c3 d5e4 c3e4 c8f5','Classique : développer le fou avec tempo.');addLine(b,'e2e4 c7c6 d2d4 d7d5 b1d2 d5e4 d2e4 c8f5');return {version:1,reps:[a,b],active:a.id,updated:Date.now()};}
-const STORE='chessAcademy.v1';let db;try{db=JSON.parse(localStorage.getItem(STORE))||seed()}catch{db=seed()}function save(){db.updated=Date.now();try{localStorage.setItem(STORE,JSON.stringify(db));$('#saveStatus').textContent='Sauvegardé sur cet appareil'}catch{$('#saveStatus').textContent='Stockage indisponible : exporter un fichier'}}function active(){return db.reps.find(r=>r.id===db.active)||db.reps[0]}let tab='home',path=[],sel=-1,flip=false,feedback='',bad=false,done=false,attempted=false,trainingCount=0,trainEpoch=0,trainPending=false;function position(p=path){let s=initial();for(let u of p){let m=find(s,u);if(!m)throw Error('Position invalide');s=apply(s,m)}return s}function current(){return active().nodes[key(path)]}function stats(r){let n=0,ok=0,bad=0,mastered=0;for(let [k,v] of Object.entries(r.nodes)){let ply=k?k.split(' ').length:0;if((ply%2?'b':'w')===r.color&&v.children.length){n++;ok+=v.stats.ok;bad+=v.stats.bad;if(v.stats.ok>=2&&v.stats.ok>v.stats.bad)mastered++}}return{n,ok,bad,mastered}}function go(t){trainEpoch++;trainPending=false;tab=t;path=[];sel=-1;flip=active().color==='b';feedback='';bad=false;done=false;attempted=false;trainingCount=0;render();if(t==='train')advance()}
-function changeRep(id){db.active=id;save();go(tab)}function repSelect(){return `<select id="repSel" aria-label="Choisir le répertoire">${db.reps.map(r=>`<option value="${esc(r.id)}" ${r.id===active().id?'selected':''}>${esc(r.name)} · ${r.color==='w'?'Blancs':'Noirs'}</option>`).join('')}</select>`}function boardHTML(s){let order=Array.from({length:64},(_,i)=>flip?63-i:i),last=path.length?path.at(-1):'',targets=sel<0?[]:legal(s).filter(m=>m.f===sel).map(m=>m.to),pieces={k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'};return `<div class="board" role="group" aria-label="Échiquier">${order.map((i,j)=>`<button class="sq ${(row(i)+col(i))%2?'dark':'light'} ${last&&(sq(i)===last.slice(0,2)||sq(i)===last.slice(2,4))?'last':''} ${sel===i?'sel':''} ${targets.includes(i)?'target '+(s.b[i]?'capture':''):''}" data-square="${i}" aria-label="${sq(i)} ${s.b[i]||''}">${s.b[i]?`<span class="piece ${s.b[i][0]}">${pieces[s.b[i][1]]}</span>`:''}${j%8===0?`<span class="rank">${sq(i)[1]}</span>`:''}${j>=56?`<span class="coord">${sq(i)[0]}</span>`:''}</button>`).join('')}</div>`}function pathHTML(){let s=initial();return `<div class="moves"><button data-ply="0" ${tab==='train'?'disabled':''}>Début</button>${path.map((u,i)=>{let m=find(s,u),l=label(s,m);s=apply(s,m);return `<button data-ply="${i+1}" class="${i===path.length-1?'current':''}" ${tab==='train'?'disabled':''}>${i%2===0?Math.floor(i/2)+1+'. ':Math.floor(i/2)+1+'… '}${l}</button>`}).join('')}</div>`}
-function render(){document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));let r=active(),root=$('#main');if(tab==='home'){let all=db.reps.map(stats),n=all.reduce((a,s)=>a+s.n,0),ok=all.reduce((a,s)=>a+s.ok,0),wrong=all.reduce((a,s)=>a+s.bad,0),mastered=all.reduce((a,s)=>a+s.mastered,0);root.innerHTML=`<div class="top"><h1>Mon académie d’échecs</h1><p class="muted">Construis ton répertoire, comprends les positions, entraîne-toi à ton rythme.</p></div><div class="statgrid"><div class="panel"><small>Positions à apprendre</small><div class="metric">${n}</div></div><div class="panel"><small>Réussite des tentatives</small><div class="metric">${ok+wrong?Math.round(100*ok/(ok+wrong))+' %':'—'}</div></div><div class="panel"><small>Positions maîtrisées</small><div class="metric">${mastered}/${n}</div></div></div><div class="row between"><h2>Mes ouvertures</h2><button class="primary" id="newRep">+ Nouvelle ouverture</button></div><div class="reps">${db.reps.map((x,i)=>`<div class="panel rep"><h2>${esc(x.name)}</h2><small>${x.color==='w'?'Blancs':'Noirs'} · ${all[i].n} positions</small><div class="progress"><div style="width:${all[i].n?100*all[i].mastered/all[i].n:0}%"></div></div><div class="row"><button data-open="${esc(x.id)}">Modifier</button><button class="primary" data-train="${esc(x.id)}">Réviser</button></div></div>`).join('')}</div><p class="muted">Les exemples Colle et Caro-Kann sont des points de départ modifiables, pas un répertoire exhaustif. Une position est dite maîtrisée après au moins deux réussites et davantage de réussites que d’erreurs.</p>`;$('#newRep').onclick=()=>{let name=prompt('Nom de l’ouverture :');if(!name?.trim())return;let c=confirm('Jouer avec les Blancs ? OK = Blancs, Annuler = Noirs')?'w':'b',x=rep(name.trim(),c);db.reps.push(x);db.active=x.id;save();go('edit')};root.querySelectorAll('[data-open],[data-train]').forEach(b=>b.onclick=()=>{db.active=b.dataset.open||b.dataset.train;save();go(b.dataset.open?'edit':'train')});return}if(tab==='settings'){settings();return}let s=position(),n=current(),st=stats(r),edit=tab==='edit';root.innerHTML=`<div class="top"><h1>${edit?'Mon répertoire':'Entraînement'}</h1><p class="muted">${edit?'Joue un coup pour créer une branche. Clique sur une variante pour la retrouver.':'Retrouve les coups enregistrés ; les réponses adverses sont choisies parmi tes variantes.'}</p>${repSelect()}</div><div class="layout"><div class="panel"><div class="row between" style="margin-bottom:12px"><b>${s.t==='w'?'Trait aux Blancs':'Trait aux Noirs'}</b><small>${edit?(s.t===r.color?'Ton coup':'Réponse adverse'):(done?'Session terminée':s.t===r.color?'À toi de jouer':'L’adversaire joue')}</small></div>${boardHTML(s)}<div class="actions"><button id="back" ${!edit||!path.length?'disabled':''}>← Retour</button><button id="start" ${!edit?'disabled':''}>⏮ Début</button><button id="flip">↻ Retourner</button>${!edit?'<button id="restart">Nouvelle ligne</button>':''}</div></div><div class="panel"><h2>${esc(r.name)}</h2><small>${r.color==='w'?'Répertoire blanc':'Répertoire noir'} · ${st.n} positions à apprendre</small><div class="section"><h2>Coups joués</h2>${pathHTML()}</div>${edit?`<div class="section"><div class="row between"><h2>Variantes depuis ici</h2><small>${n.children.length} coup(s)</small></div>${n.children.length?n.children.map(u=>`<div class="branch"><button data-branch="${esc(u)}">${esc(label(s,find(s,u)))}</button><button data-delete="${esc(u)}" aria-label="Supprimer cette branche">×</button></div>`).join(''):'<p class="muted">Aucune suite enregistrée. Joue sur l’échiquier pour ajouter un coup.</p>'}</div><div class="section"><h2>Notes stratégiques</h2><textarea id="note" placeholder="Plan, rupture de pions, cases importantes…">${esc(n.note)}</textarea><small>Enregistrement automatique à la saisie.</small></div><div class="actions"><button id="rename">Renommer</button><button id="deleteRep" ${db.reps.length<2?'disabled':''}>Supprimer le répertoire</button></div>`:`<div class="feedback ${bad?'bad':'good'}" aria-live="polite">${esc(feedback||'Retrouve le prochain coup de ton répertoire.')}</div><div class="row between"><span>Positions réussies : <b>${trainingCount}</b></span><button id="hint" ${done||s.t!==r.color||trainPending?'disabled':''}>Indice</button></div>${done?'<p class="muted">Tu peux réviser une autre ligne ou compléter ton répertoire.</p><button class="primary" id="again">Rejouer</button>':''}<div class="section"><h2>Notes de la position</h2><p class="muted">${esc(n.note||'Aucune note pour cette position.')}</p></div>`}</div></div>`;
-$('#repSel').onchange=e=>changeRep(e.target.value);root.querySelectorAll('[data-square]').forEach(b=>b.onclick=()=>clickSquare(Number(b.dataset.square)));$('#flip').onclick=()=>{flip=!flip;render()};if(edit){$('#back').onclick=()=>{path.pop();sel=-1;render()};$('#start').onclick=()=>{path=[];sel=-1;render()};root.querySelectorAll('[data-ply]').forEach(b=>b.onclick=()=>{path=path.slice(0,Number(b.dataset.ply));sel=-1;render()});root.querySelectorAll('[data-branch]').forEach(b=>b.onclick=()=>{path.push(b.dataset.branch);sel=-1;render()});root.querySelectorAll('[data-delete]').forEach(b=>b.onclick=()=>{let u=b.dataset.delete;if(!confirm('Supprimer ce coup et toutes ses suites ?'))return;let prefix=key([...path,u]);n.children=n.children.filter(x=>x!==u);for(let k of Object.keys(r.nodes))if(k===prefix||k.startsWith(prefix+' '))delete r.nodes[k];save();render()});$('#note').oninput=e=>{n.note=e.target.value;save()};$('#rename').onclick=()=>{let v=prompt('Nouveau nom',r.name);if(v?.trim()){r.name=v.trim();save();render()}};$('#deleteRep').onclick=()=>{if(confirm('Supprimer définitivement ce répertoire ?')){db.reps=db.reps.filter(x=>x.id!==r.id);db.active=db.reps[0].id;save();go('home')}}}else{$('#restart').onclick=()=>go('train');if($('#again'))$('#again').onclick=()=>go('train');$('#hint').onclick=()=>{if(!attempted){n.stats.bad++;n.stats.last=Date.now();attempted=true;save()}feedback='Indice : '+n.children.map(u=>label(s,find(s,u))).join(' ou ');bad=true;render()}}}
-function clickSquare(i){let s=position(),r=active(),n=current();if(tab==='train'&&(done||trainPending||s.t!==r.color))return;if(sel>=0){let possible=legal(s).filter(m=>m.f===sel&&m.to===i);if(possible.length){let m=possible[0];if(possible.length>1){let p=prompt('Promotion : D, T, F ou C','D');if(p===null)return;let code={D:'q',T:'r',F:'b',C:'n'}[p.toUpperCase()];m=possible.find(x=>x.promo===code)||m}let u=uci(m);sel=-1;if(tab==='edit'){if(!n.children.includes(u))n.children.push(u);path.push(u);r.nodes[key(path)]??=node();save();render()}else{if(!n.children.includes(u)){if(!attempted){n.stats.bad++;n.stats.last=Date.now();save();attempted=true}feedback='Ce coup ne figure pas dans ton répertoire. Réessaie.';bad=true;render();return}if(!attempted){n.stats.ok++;trainingCount++}n.stats.last=Date.now();save();path.push(u);attempted=false;feedback='Correct : '+label(s,m);bad=false;render();advance()}return}}sel=s.b[i]?.[0]===s.t?(sel===i?-1:i):-1;render()}
-function weight(r,p){let n=r.nodes[key(p)],s=n.stats,w=1+2*s.bad/(1+s.ok)+(s.last?Math.min(3,(Date.now()-s.last)/86400000):2);return w+Math.max(0,...n.children.map(u=>weight(r,[...p,u])))/2}function advance(){if(tab!=='train')return;let r=active(),n=current(),s=position();if(!n.children.length){done=true;feedback=path.length?'Fin de la variante enregistrée.':'Ce répertoire est vide. Ajoute des coups dans l’éditeur.';bad=false;render();return}if(s.t===r.color){render();return}let arr=n.children.map(u=>({u,w:weight(r,[...path,u])})),z=Math.random()*arr.reduce((a,x)=>a+x.w,0),chosen=arr.find(x=>(z-=x.w)<=0)||arr.at(-1),epoch=trainEpoch;trainPending=true;render();setTimeout(()=>{if(tab!=='train'||epoch!==trainEpoch)return;trainPending=false;path.push(chosen.u);sel=-1;render();advance()},400)}
-function validate(d){if(d?.version!==1||!Array.isArray(d.reps)||!d.reps.length)throw Error('Format de sauvegarde non reconnu');let ids=new Set();for(let r of d.reps){if(typeof r.id!=='string'||ids.has(r.id)||typeof r.name!=='string'||!['w','b'].includes(r.color)||!r.nodes?.[''])throw Error('Répertoire invalide');ids.add(r.id);let seen=new Set();function walk(p,s){let k=key(p),n=r.nodes[k];if(seen.has(k)||!n||!Array.isArray(n.children)||typeof n.note!=='string'||!n.stats||!['ok','bad','last'].every(f=>Number.isFinite(n.stats[f])&&n.stats[f]>=0))throw Error('Position invalide');seen.add(k);for(let u of n.children){let m=find(s,u);if(!m)throw Error('Coup illégal : '+u);walk([...p,u],apply(s,m))}}walk([],initial());if(seen.size!==Object.keys(r.nodes).length)throw Error('Arbre incohérent')}if(!ids.has(d.active))d.active=d.reps[0].id;return d}
-let cloudCfg={url:'',key:''},session=null;try{cloudCfg=JSON.parse(localStorage.getItem('chessAcademy.cloud'))||cloudCfg}catch{}function cloudMessage(t){let x=$('#cloudMsg');if(x)x.textContent=t}function settings(){let root=$('#main');root.innerHTML=`<div class="top"><h1>Sauvegarde et synchronisation</h1><p class="muted">Tes coups sont enregistrés automatiquement dans ce navigateur. Fais une sauvegarde externe pour éviter toute perte.</p></div><div class="layout"><div class="panel"><h2>Sur cet appareil</h2><p>Le fichier JSON contient toutes tes variantes, notes et statistiques.</p><div class="actions"><button class="primary" id="export">Exporter mes données</button><button id="import">Restaurer un fichier</button></div><p class="warning">La restauration remplace les données locales. L’effacement des données du navigateur peut supprimer ton répertoire.</p></div><div class="panel"><h2>Mon compte en ligne (optionnel)</h2><p class="muted">Configure ton projet Supabase avec le fichier SQL fourni. Connexion et sauvegarde cloud manuelle dans cette V1.</p><label class="label" for="cloudUrl">URL du projet</label><input id="cloudUrl" placeholder="https://…supabase.co" value="${esc(cloudCfg.url)}"><label class="label" for="cloudKey">Clé publique (publishable ou anon)</label><input id="cloudKey" value="${esc(cloudCfg.key)}" placeholder="sb_publishable_…"><button id="config" style="margin-top:10px">Enregistrer la configuration</button>${session?`<p>Connecté : ${esc(session.user?.email||'compte')}</p><div class="actions"><button id="push" class="primary">Envoyer vers le cloud</button><button id="pull">Restaurer depuis le cloud</button><button id="logout">Déconnexion</button></div>`:`<label class="label" for="email">Adresse e-mail</label><input id="email" type="email" autocomplete="username"><label class="label" for="password">Mot de passe</label><input id="password" type="password" autocomplete="current-password"><button id="login" class="primary" style="margin-top:10px">Se connecter</button>`}<p class="muted" id="cloudMsg" aria-live="polite"></p></div></div>`;$('#export').onclick=()=>{let a=document.createElement('a');let url=URL.createObjectURL(new Blob([JSON.stringify(db,null,2)],{type:'application/json'}));a.href=url;a.download='chess-academy-'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};$('#import').onclick=()=>$('#importFile').click();$('#config').onclick=()=>{try{let u=new URL($('#cloudUrl').value.trim());if(u.protocol!=='https:'||!u.hostname.endsWith('.supabase.co'))throw Error('URL Supabase HTTPS requise');let k=$('#cloudKey').value.trim();if(!k||k.startsWith('sb_secret_'))throw Error('Utilise uniquement une clé publique');if(k.split('.').length===3){let payload=JSON.parse(atob(k.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));if(payload.role!=='anon')throw Error('Clé anon requise, jamais service_role')}cloudCfg={url:u.origin,key:k};localStorage.setItem('chessAcademy.cloud',JSON.stringify(cloudCfg));session=null;settings();cloudMessage('Configuration enregistrée.')}catch(e){cloudMessage(e.message)}};if(!session){$('#login').onclick=async()=>{try{let email=$('#email').value,password=$('#password').value;session=await api('/auth/v1/token?grant_type=password',{method:'POST',body:JSON.stringify({email,password})},false);settings();cloudMessage('Connecté. Restaure les données cloud avant de modifier si nécessaire.')}catch(e){cloudMessage(e.message)}}}else{$('#logout').onclick=()=>{session=null;settings();cloudMessage('Déconnecté. Les données locales restent sur cet appareil.')};$('#push').onclick=async()=>{try{await ensureSession();if(!confirm('Remplacer la sauvegarde cloud par tes données locales ?'))return;await api('/rest/v1/chess_academy?on_conflict=user_id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({user_id:session.user.id,data:db,updated_at:new Date().toISOString()})});cloudMessage('Sauvegarde cloud envoyée.')}catch(e){cloudMessage(e.message)}};$('#pull').onclick=async()=>{try{await ensureSession();let rows=await api('/rest/v1/chess_academy?select=data,updated_at&user_id=eq.'+encodeURIComponent(session.user.id));if(!rows.length)throw Error('Aucune sauvegarde en ligne.');let data=validate(rows[0].data);if(confirm('Remplacer les données locales par la sauvegarde du '+new Date(rows[0].updated_at).toLocaleString('fr-FR')+' ?')){db=data;save();cloudMessage('Sauvegarde restaurée.')}}catch(e){cloudMessage(e.message)}}}}
-async function api(path,options={},auth=true){if(!cloudCfg.url||!cloudCfg.key)throw Error('Configure le projet Supabase en premier.');let headers={'Content-Type':'application/json',apikey:cloudCfg.key,...(auth&&session?{Authorization:'Bearer '+session.access_token}:{}),...options.headers};let response=await fetch(cloudCfg.url+path,{...options,headers});let text=await response.text(),v=text?JSON.parse(text):null;if(!response.ok)throw Error(v?.msg||v?.message||v?.error_description||('Erreur HTTP '+response.status));return v}async function ensureSession(){if(!session)throw Error('Connecte-toi.');if(session.expires_at&&session.expires_at<Date.now()/1000+60){session=await api('/auth/v1/token?grant_type=refresh_token',{method:'POST',body:JSON.stringify({refresh_token:session.refresh_token})},false)}}
-$('#importFile').onchange=async e=>{let f=e.target.files[0];e.target.value='';if(!f)return;try{let data=validate(JSON.parse(await f.text()));if(confirm('Remplacer toutes les données locales ?')){db=data;save();go('home')}}catch(x){alert('Import impossible : '+x.message)}};$('#nav').querySelectorAll('button').forEach(b=>b.onclick=()=>go(b.dataset.tab));go('home');
-</script></body></html>
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chess Academy — Mon répertoire</title>
+  <style>
+    :root{
+      color-scheme:dark;
+      --bg:#24211d;
+      --panel:#312e2b;
+      --panel2:#262421;
+      --line:#49433c;
+      --text:#f3f0e8;
+      --muted:#b7aea3;
+      --accent:#81b64c;
+      --accent-2:#f0d9b5;
+      --board-light:#eeeed2;
+      --board-dark:#769656;
+      --board-last:#f6f66988;
+      --shadow:0 10px 24px rgba(0,0,0,.25);
+    }
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+    button,input,textarea,select{font:inherit}
+    button{cursor:pointer;border:1px solid var(--line);background:var(--panel2);color:var(--text);border-radius:10px;padding:10px 14px;transition:.15s ease}
+    button:hover{border-color:var(--accent)}
+    button.primary{background:var(--accent);border-color:var(--accent);color:#18210d;font-weight:700}
+    button.ghost{background:transparent}
+    button:disabled{opacity:.45;cursor:default}
+    input,select,textarea{width:100%;border:1px solid var(--line);border-radius:10px;background:#1f1d1a;color:var(--text);padding:11px 12px}
+    textarea{resize:vertical;min-height:120px}
+    a{color:var(--accent)}
+    small,.muted{color:var(--muted)}
+
+    header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 24px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+    .brand{font-size:22px;font-weight:800;letter-spacing:-.5px}
+    .brand span{color:var(--accent);margin-right:8px}
+    nav{display:flex;gap:8px;flex-wrap:wrap}
+    nav button{background:transparent;border-color:transparent;padding:9px 12px}
+    nav button.active{background:var(--panel);border-color:var(--line);color:var(--accent)}
+    main{max-width:1380px;margin:auto;padding:24px 18px 34px}
+    h1{font-size:30px;line-height:1.15;margin:0 0 8px;letter-spacing:-.7px}
+    h2{font-size:18px;line-height:1.25;margin:0 0 12px}
+    h3{font-size:16px;margin:0 0 10px}
+    p{margin:0 0 12px}
+    .top{margin-bottom:18px}
+    .layout{display:grid;grid-template-columns:minmax(0,760px) minmax(340px,1fr);gap:22px;align-items:start}
+    .panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:var(--shadow)}
+    .section{margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
+    .row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+    .between{justify-content:space-between}
+    .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+    .label{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:12px 0 6px}
+    .hidden{display:none!important}
+    .warning{color:#f2cb84}
+    .ok{color:#b8e986}
+    .status{font-size:13px}
+
+    .board-shell{width:min(100%,720px)}
+    .board-wrap{position:relative;width:100%;aspect-ratio:1;border-radius:10px;overflow:hidden;box-shadow:var(--shadow)}
+    .board{display:grid;grid-template-columns:repeat(8,1fr);width:100%;height:100%}
+    .sq{position:relative;display:grid;place-items:center;padding:0;border:0;border-radius:0;min-width:0;aspect-ratio:1;line-height:1;background:transparent;font-family:"Segoe UI Symbol","Arial Unicode MS","DejaVu Sans",serif;font-size:clamp(30px,5vw,72px);user-select:none;touch-action:manipulation}
+    .sq.light{background:var(--board-light)}
+    .sq.dark{background:var(--board-dark)}
+    .sq.last{box-shadow:inset 0 0 0 100px var(--board-last)}
+    .sq.sel{box-shadow:inset 0 0 0 4px #f3c545}
+    .sq.target::after{content:'';position:absolute;inset:39%;border-radius:50%;background:#24441d66;pointer-events:none}
+    .sq.capture::after{content:'';position:absolute;inset:6%;border-radius:50%;border:5px solid #1f301555;pointer-events:none}
+    .piece{position:relative;z-index:2}
+    .piece.w{color:#ffffff;text-shadow:0 1px 0 #505050,1px 0 0 #505050,-1px 0 0 #505050,0 -1px 0 #505050,0 3px 3px rgba(0,0,0,.28)}
+    .piece.b{color:#2f2f2f;text-shadow:0 1px 0 #dbdbdb,0 3px 4px rgba(0,0,0,.25)}
+    .coord,.rank{position:absolute;font:700 10px/1 system-ui,sans-serif;opacity:.7;color:#2f2f2f}
+    .sq.dark .coord,.sq.dark .rank{color:#eef2dc}
+    .coord{right:4px;bottom:3px}
+    .rank{left:4px;top:3px}
+
+    .arrow-layer{position:absolute;inset:0;pointer-events:none;z-index:4}
+    .arrow-layer svg{width:100%;height:100%}
+
+    .moves{display:flex;flex-wrap:wrap;gap:6px;max-height:185px;overflow:auto}
+    .moves button{padding:6px 9px;font-size:13px}
+    .moves button.current{border-color:var(--accent);color:var(--accent)}
+
+    .branch{display:flex;align-items:center;gap:8px;justify-content:space-between;margin:8px 0}
+    .branch-main{flex:1;text-align:left}
+
+    .feedback{min-height:54px;border-radius:10px;padding:12px;background:#252f1e;margin:12px 0;line-height:1.45}
+    .feedback.bad{background:#462929;color:#ffd2cf}
+    .feedback.good{color:#d4f2b9}
+
+    .statgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:18px 0}
+    .metric{font-size:31px;font-weight:800;color:var(--accent);margin-top:4px}
+    .reps{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+    .rep:hover{border-color:var(--accent)}
+    .progress{height:8px;border-radius:999px;background:#4d4a45;overflow:hidden;margin:12px 0}
+    .progress>div{height:100%;background:var(--accent)}
+    .pill{display:inline-flex;align-items:center;padding:4px 8px;border-radius:999px;background:#23211f;border:1px solid var(--line);font-size:12px;color:var(--muted)}
+
+    @media (max-width: 960px){
+      .layout{grid-template-columns:1fr}
+      .board-shell{width:min(100%,620px);margin:auto}
+    }
+    @media (max-width: 760px){
+      header{padding:14px 14px}
+      main{padding:16px 10px 30px}
+      .panel{padding:14px}
+      .sq{font-size:clamp(28px,9vw,62px)}
+      .statgrid{grid-template-columns:1fr;gap:10px}
+      h1{font-size:24px}
+      nav button{font-size:13px;padding:7px 10px}
+      .board-shell{width:100%}
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand"><span>♞</span>Chess Academy <small style="font-size:11px">V1.1</small></div>
+    <nav id="nav">
+      <button data-tab="home">Vue d’ensemble</button>
+      <button data-tab="view">Voir</button>
+      <button data-tab="edit">Répertoire</button>
+      <button data-tab="train">Entraînement</button>
+      <button data-tab="settings">Sauvegarde</button>
+    </nav>
+    <small id="saveStatus">Mode local</small>
+  </header>
+
+  <main id="main"></main>
+  <input type="file" id="importFile" accept="application/json,.json" hidden>
+
+  <script>
+  'use strict';
+
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const files = 'abcdefgh';
+  const other = c => c === 'w' ? 'b' : 'w';
+  const row = i => i >> 3;
+  const col = i => i % 8;
+  const sq = i => files[i % 8] + (8 - Math.floor(i / 8));
+  const key = path => path.join(' ');
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,8);
+
+  function initial(){
+    const b = Array(64).fill(null);
+    ['r','n','b','q','k','b','n','r'].forEach((p,i)=>{
+      b[i] = 'b'+p;
+      b[i+8] = 'bp';
+      b[i+48] = 'wp';
+      b[i+56] = 'w'+p;
+    });
+    return { b, t:'w', castle:'KQkq', ep:-1 };
+  }
+
+  function attacked(s, i, c){
+    const b = s.b, r = row(i), f = col(i);
+    for(let j=0;j<64;j++){
+      const p = b[j];
+      if(!p || p[0] !== c) continue;
+      const dr = r - row(j), df = f - col(j), a = Math.abs(dr), d = Math.abs(df), t = p[1];
+      if(t==='p' && dr === (c==='w' ? -1 : 1) && d===1) return true;
+      if(t==='n' && a*d===2) return true;
+      if(t==='k' && Math.max(a,d)===1) return true;
+      if(j===i) continue;
+      if((t==='b' && a===d) || (t==='r' && (a===0 || d===0)) || (t==='q' && (a===d || a===0 || d===0))){
+        let rr = row(j) + Math.sign(dr), ff = col(j) + Math.sign(df), blocked = false;
+        while(rr !== r || ff !== f){
+          if(b[rr*8+ff]){ blocked = true; break; }
+          rr += Math.sign(dr); ff += Math.sign(df);
+        }
+        if(!blocked) return true;
+      }
+    }
+    return false;
+  }
+
+  function apply(s, m){
+    const x = { b:s.b.slice(), t:other(s.t), castle:s.castle, ep:-1 };
+    const b = x.b, p = b[m.f], capt = b[m.to];
+    b[m.f] = null;
+    b[m.to] = m.promo ? p[0] + m.promo : p;
+    if(p[1]==='p' && m.to===s.ep && !capt && col(m.f)!==col(m.to)) b[m.to + (p[0]==='w' ? 8 : -8)] = null;
+    if(p[1]==='p' && Math.abs(m.to-m.f)===16) x.ep = (m.to+m.f)/2;
+    if(p[1]==='k'){
+      x.castle = x.castle.replace(p[0]==='w' ? /[KQ]/g : /[kq]/g, '');
+      if(Math.abs(m.to-m.f)===2){
+        const rf = m.to > m.f ? m.f+3 : m.f-4;
+        const rt = m.to > m.f ? m.f+1 : m.f-1;
+        b[rt] = b[rf];
+        b[rf] = null;
+      }
+    }
+    for(const [n,c] of [[0,'q'],[7,'k'],[56,'Q'],[63,'K']]) if(m.f===n || m.to===n) x.castle = x.castle.replace(c,'');
+    return x;
+  }
+
+  function legal(s){
+    const moves = [], b = s.b, c = s.t;
+    function add(f, t, promo=''){
+      if(t<0 || t>63 || b[t]?.[0]===c || b[t]?.[1]==='k') return;
+      const m = {f, to:t, promo}, x = apply(s,m), k = x.b.indexOf(c+'k');
+      if(k>=0 && !attacked(x,k,other(c))) moves.push(m);
+    }
+    for(let f=0;f<64;f++){
+      const p = b[f];
+      if(!p || p[0]!==c) continue;
+      const r = row(f), q = col(f), t = p[1];
+      const dest = (dr,df) => {
+        const a = r+dr, d = q+df;
+        return a>=0 && a<8 && d>=0 && d<8 ? a*8+d : -1;
+      };
+      if(t==='p'){
+        const d = c==='w' ? -1 : 1, one = dest(d,0), two = dest(2*d,0);
+        const pawn = z => {
+          if(row(z)===0 || row(z)===7) for(const pr of ['q','r','b','n']) add(f,z,pr);
+          else add(f,z);
+        };
+        if(one>=0 && !b[one]){
+          pawn(one);
+          if(r === (c==='w' ? 6 : 1) && two>=0 && !b[two]) add(f,two);
+        }
+        for(const df of [-1,1]){
+          const z = dest(d,df);
+          if(z>=0 && (b[z]?.[0]===other(c) || z===s.ep)) pawn(z);
+        }
+      } else if(t==='n'){
+        for(const [a,d] of [[1,2],[2,1],[-1,2],[-2,1],[1,-2],[2,-1],[-1,-2],[-2,-1]]) add(f,dest(a,d));
+      } else {
+        const dirs = t==='b' ? [[1,1],[1,-1],[-1,1],[-1,-1]]
+          : t==='r' ? [[1,0],[-1,0],[0,1],[0,-1]]
+          : [[1,1],[1,-1],[-1,1],[-1,-1],[1,0],[-1,0],[0,1],[0,-1]];
+        for(const [a,d] of dirs){
+          for(let n=1;n<=(t==='k' ? 1 : 7);n++){
+            const z = dest(a*n,d*n);
+            if(z<0) break;
+            add(f,z);
+            if(b[z]) break;
+          }
+        }
+        if(t==='k' && f===(c==='w'?60:4) && !attacked(s,f,other(c))){
+          for(const [right,dir,rook] of [[c==='w'?'K':'k',1,f+3],[c==='w'?'Q':'q',-1,f-4]]){
+            if(s.castle.includes(right) && b[rook]===c+'r' && !b[f+dir] && !b[f+2*dir] && (dir===1 || !b[f-3])){
+              const transit = apply(s,{f,to:f+dir,promo:''});
+              if(!attacked(transit,f+dir,other(c))) add(f,f+2*dir);
+            }
+          }
+        }
+      }
+    }
+    return moves;
+  }
+
+  const uci = m => sq(m.f)+sq(m.to)+(m.promo||'');
+  function find(s,u){ return legal(s).find(m => uci(m)===u); }
+  function label(s,m){
+    const p = s.b[m.f][1], cap = !!s.b[m.to] || (p==='p' && m.to===s.ep && col(m.f)!==col(m.to));
+    if(p==='k' && Math.abs(m.to-m.f)===2) return m.to>m.f ? 'O-O' : 'O-O-O';
+    const name = {p:'',n:'C',b:'F',r:'T',q:'D',k:'R'}[p];
+    const similar = legal(s).filter(x => x.f!==m.f && x.to===m.to && s.b[x.f]===s.b[m.f]);
+    const dis = similar.length
+      ? (similar.some(x=>col(x.f)===col(m.f))
+          ? (similar.some(x=>row(x.f)===row(m.f)) ? sq(m.f) : sq(m.f)[1])
+          : sq(m.f)[0])
+      : '';
+    const x = apply(s,m);
+    const check = attacked(x, x.b.indexOf(x.t+'k'), s.t);
+    return name + (p==='p' && cap ? files[col(m.f)] : p==='p' ? '' : dis) + (cap?'×':'') + sq(m.to)
+      + (m.promo ? '='+{q:'D',r:'T',b:'F',n:'C'}[m.promo] : '') + (check ? (legal(x).length?'+':'#') : '');
+  }
+
+  function node(){ return { children:[], note:'', stats:{ok:0,bad:0,last:0} }; }
+  function rep(name,color){ return { id:uid(), name, color, nodes:{'':node()} }; }
+  function addLine(r,moves,note=''){
+    const p = [];
+    let s = initial();
+    for(const u of moves.split(' ')){
+      const m = find(s,u);
+      if(!m) throw Error('Ligne invalide '+u+' '+key(p));
+      const n = r.nodes[key(p)];
+      if(!n.children.includes(u)) n.children.push(u);
+      p.push(u);
+      r.nodes[key(p)] ??= node();
+      s = apply(s,m);
+    }
+    if(note) r.nodes[key(p)].note = note;
+  }
+
+  function seed(){
+    const a = rep('Colle classique','w');
+    const b = rep('Caro-Kann','b');
+    addLine(a,'d2d4 d7d5 g1f3 g8f6 e2e3 e7e6 f1d3 c7c5 c2c3 b8c6 b1d2 f8d6 e1g1 e8g8','Exemple de structure : préparer e4, selon les circonstances.');
+    addLine(a,'d2d4 d7d5 g1f3 g8f6 e2e3 e7e6 f1d3 f8d6 e1g1 e8g8 c2c3','Développer les pièces et préparer e4.');
+    addLine(a,'d2d4 g8f6 g1f3 e7e6 e2e3 d7d5 f1d3','Retour à une structure de Colle.');
+    addLine(b,'e2e4 c7c6 d2d4 d7d5 e4e5 c8f5 g1f3 e7e6','Avance : sortir le fou avant ...e6.');
+    addLine(b,'e2e4 c7c6 d2d4 d7d5 e4d5 c6d5 f1d3 b8c6','Échange : développement naturel.');
+    addLine(b,'e2e4 c7c6 d2d4 d7d5 b1c3 d5e4 c3e4 c8f5','Classique : développer le fou avec tempo.');
+    addLine(b,'e2e4 c7c6 d2d4 d7d5 b1d2 d5e4 d2e4 c8f5');
+    return { version:1, reps:[a,b], active:a.id, updated:Date.now() };
+  }
+
+  const STORE = 'chessAcademy.v1';
+  let db;
+  try { db = JSON.parse(localStorage.getItem(STORE)) || seed(); }
+  catch { db = seed(); }
+
+  let tab = 'home', path = [], sel = -1, flip = false, feedback = '', bad = false,
+      done = false, attempted = false, trainingCount = 0, trainEpoch = 0, trainPending = false,
+      hintArrow = null, editDirty = false;
+
+  let cloudCfg = {url:'', key:''}, session = null;
+  try { cloudCfg = JSON.parse(localStorage.getItem('chessAcademy.cloud')) || cloudCfg; } catch {}
+
+  function updateSaveStatus(msg){ $('#saveStatus').textContent = msg; }
+  function save(){
+    db.updated = Date.now();
+    try{
+      localStorage.setItem(STORE, JSON.stringify(db));
+      editDirty = false;
+      updateSaveStatus('Sauvegardé sur cet appareil');
+    }catch{
+      updateSaveStatus('Stockage indisponible : exporter un fichier');
+    }
+  }
+  function markDirty(){ editDirty = true; updateSaveStatus('Modifications en mémoire — clique sur Enregistrer'); }
+
+  window.addEventListener('beforeunload', e => {
+    if(editDirty){
+      e.preventDefault();
+      e.returnValue = '';
+    }
+  });
+
+  function active(){ return db.reps.find(r => r.id===db.active) || db.reps[0]; }
+  function position(p=path){
+    let s = initial();
+    for(const u of p){
+      const m = find(s,u);
+      if(!m) throw Error('Position invalide');
+      s = apply(s,m);
+    }
+    return s;
+  }
+  function current(){ return active().nodes[key(path)]; }
+  function stats(r){
+    let n=0, ok=0, bad=0, mastered=0;
+    for(const [k,v] of Object.entries(r.nodes)){
+      const ply = k ? k.split(' ').length : 0;
+      if((ply%2 ? 'b' : 'w')===r.color && v.children.length){
+        n++; ok += v.stats.ok; bad += v.stats.bad;
+        if(v.stats.ok>=2 && v.stats.ok>v.stats.bad) mastered++;
+      }
+    }
+    return {n, ok, bad, mastered};
+  }
+
+  function go(t){
+    trainEpoch++;
+    trainPending = false;
+    tab = t;
+    path = [];
+    sel = -1;
+    flip = active().color === 'b';
+    feedback = '';
+    bad = false;
+    done = false;
+    attempted = false;
+    trainingCount = 0;
+    hintArrow = null;
+    render();
+    if(t==='train') advance();
+  }
+
+  function changeRep(id){
+    db.active = id;
+    save();
+    go(tab);
+  }
+
+  function repSelect(){
+    return `<select id="repSel" aria-label="Choisir le répertoire">${db.reps.map(r =>
+      `<option value="${esc(r.id)}" ${r.id===active().id?'selected':''}>${esc(r.name)} · ${r.color==='w'?'Blancs':'Noirs'}</option>`
+    ).join('')}</select>`;
+  }
+
+  function hintMove(){
+    const n = current();
+    if(!n?.children?.length) return null;
+    const s = position();
+    const m = find(s, n.children[0]);
+    return m ? {from:m.f, to:m.to} : null;
+  }
+
+  function boardPoint(i){
+    const x = flip ? 7 - col(i) : col(i);
+    const y = flip ? 7 - row(i) : row(i);
+    return { x:(x+0.5)/8*100, y:(y+0.5)/8*100 };
+  }
+
+  function arrowSVG(arrow){
+    if(!arrow) return '';
+    const a = boardPoint(arrow.from), b = boardPoint(arrow.to);
+    return `
+      <div class="arrow-layer" aria-hidden="true">
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none">
+          <defs>
+            <marker id="arrowhead" markerWidth="6" markerHeight="6" refX="5.3" refY="3" orient="auto">
+              <polygon points="0 0, 6 3, 0 6" fill="#f3c545"></polygon>
+            </marker>
+          </defs>
+          <line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="#f3c545" stroke-width="2.8" stroke-linecap="round" marker-end="url(#arrowhead)" opacity="0.95"></line>
+          <circle cx="${a.x}" cy="${a.y}" r="2.2" fill="#f3c545" opacity="0.9"></circle>
+        </svg>
+      </div>`;
+  }
+
+  function boardHTML(s, interactive=true){
+    const order = Array.from({length:64}, (_,i)=>flip ? 63-i : i);
+    const last = path.length ? path.at(-1) : '';
+    const targets = sel<0 ? [] : legal(s).filter(m=>m.f===sel).map(m=>m.to);
+    const pieces = {k:'♚', q:'♛', r:'♜', b:'♝', n:'♞', p:'♟'};
+
+    return `
+      <div class="board-shell">
+        <div class="board-wrap">
+          <div class="board" role="group" aria-label="Échiquier">
+            ${order.map((i,j)=>`
+              <button class="sq ${(row(i)+col(i))%2?'dark':'light'} ${last && (sq(i)===last.slice(0,2) || sq(i)===last.slice(2,4)) ? 'last' : ''} ${sel===i ? 'sel' : ''} ${targets.includes(i) ? 'target ' + (s.b[i] ? 'capture' : '') : ''}"
+                data-square="${i}" aria-label="${sq(i)} ${s.b[i] || ''}" ${interactive ? '' : 'disabled'}>
+                ${s.b[i] ? `<span class="piece ${s.b[i][0]}">${pieces[s.b[i][1]]}</span>` : ''}
+                ${j%8===0 ? `<span class="rank">${sq(i)[1]}</span>` : ''}
+                ${j>=56 ? `<span class="coord">${sq(i)[0]}</span>` : ''}
+              </button>`).join('')}
+          </div>
+          ${arrowSVG(hintArrow)}
+        </div>
+      </div>`;
+  }
+
+  function pathHTML(disabled=false){
+    let s = initial();
+    return `<div class="moves"><button data-ply="0" ${disabled?'disabled':''}>Début</button>${path.map((u,i)=>{
+      const m = find(s,u), l = label(s,m); s = apply(s,m);
+      return `<button data-ply="${i+1}" class="${i===path.length-1?'current':''}" ${disabled?'disabled':''}>${i%2===0 ? Math.floor(i/2)+1+'. ' : Math.floor(i/2)+1+'… '}${l}</button>`;
+    }).join('')}</div>`;
+  }
+
+  function renderHome(root){
+    const all = db.reps.map(stats), n = all.reduce((a,s)=>a+s.n,0), ok = all.reduce((a,s)=>a+s.ok,0), wrong = all.reduce((a,s)=>a+s.bad,0), mastered = all.reduce((a,s)=>a+s.mastered,0);
+    root.innerHTML = `
+      <div class="top">
+        <h1>Mon académie d’échecs</h1>
+        <p class="muted">Construis ton répertoire, regarde tes variantes et entraîne-toi à ton rythme.</p>
+      </div>
+      <div class="statgrid">
+        <div class="panel"><small>Positions à apprendre</small><div class="metric">${n}</div></div>
+        <div class="panel"><small>Réussite des tentatives</small><div class="metric">${ok+wrong ? Math.round(100*ok/(ok+wrong))+' %' : '—'}</div></div>
+        <div class="panel"><small>Positions maîtrisées</small><div class="metric">${mastered}/${n}</div></div>
+      </div>
+      <div class="row between">
+        <h2>Mes ouvertures</h2>
+        <button class="primary" id="newRep">+ Nouvelle ouverture</button>
+      </div>
+      <div class="reps">
+        ${db.reps.map((x,i)=>`<div class="panel rep">
+          <h2>${esc(x.name)}</h2>
+          <small>${x.color==='w'?'Blancs':'Noirs'} · ${all[i].n} positions</small>
+          <div class="progress"><div style="width:${all[i].n ? 100*all[i].mastered/all[i].n : 0}%"></div></div>
+          <div class="row">
+            <button data-view="${esc(x.id)}">Voir</button>
+            <button data-open="${esc(x.id)}">Modifier</button>
+            <button class="primary" data-train="${esc(x.id)}">Réviser</button>
+          </div>
+        </div>`).join('')}
+      </div>
+      <p class="muted">Les répertoires Colle et Caro-Kann sont des points de départ modifiables, pas un répertoire exhaustif.</p>`;
+
+    $('#newRep').onclick = () => {
+      const name = prompt('Nom de l’ouverture :');
+      if(!name?.trim()) return;
+      const c = confirm('Jouer avec les Blancs ? OK = Blancs, Annuler = Noirs') ? 'w' : 'b';
+      const x = rep(name.trim(), c);
+      db.reps.push(x);
+      db.active = x.id;
+      save();
+      go('edit');
+    };
+
+    root.querySelectorAll('[data-view],[data-open],[data-train]').forEach(b => b.onclick = () => {
+      db.active = b.dataset.view || b.dataset.open || b.dataset.train;
+      save();
+      go(b.dataset.view ? 'view' : b.dataset.open ? 'edit' : 'train');
+    });
+  }
+
+  function renderStudy(root, mode){
+    const r = active(), s = position(), n = current(), st = stats(r);
+    const isEdit = mode==='edit', isTrain = mode==='train', isView = mode==='view';
+    const title = isEdit ? 'Mon répertoire' : isView ? 'Voir mes variantes' : 'Entraînement';
+    const intro = isEdit
+      ? 'Joue une ligne, puis clique sur Enregistrer pour la sauvegarder et revenir au début.'
+      : isView
+      ? 'Parcours tes variantes déjà enregistrées sans rien modifier.'
+      : 'Le site joue l’adversaire. À toi de retrouver tes coups.';
+
+    root.innerHTML = `
+      <div class="top">
+        <h1>${title}</h1>
+        <p class="muted">${intro}</p>
+      </div>
+      <div class="row between" style="margin-bottom:14px">
+        <div style="min-width:280px;max-width:460px;flex:1">${repSelect()}</div>
+        <div class="row">
+          <span class="pill">${r.color==='w'?'Répertoire blanc':'Répertoire noir'} · ${st.n} positions</span>
+          ${isEdit && editDirty ? '<span class="pill warning">Ligne non enregistrée</span>' : ''}
+        </div>
+      </div>
+      <div class="layout">
+        <div class="panel">
+          <div class="row between" style="margin-bottom:10px">
+            <strong>${isTrain ? (trainPending ? 'Réponse adverse...' : (s.t===r.color ? 'À toi de jouer' : 'Trait à l’adversaire')) : (s.t===r.color ? 'Trait à ton camp' : 'Réponse adverse')}</strong>
+            <button id="flip" class="ghost">Retourner</button>
+          </div>
+          ${boardHTML(s, isEdit || isTrain)}
+          <div class="actions">
+            <button id="back" ${path.length ? '' : 'disabled'}>← Retour</button>
+            <button id="start" ${path.length ? '' : 'disabled'}>⏮ Début</button>
+            ${isEdit ? '<button class="primary" id="saveLine">Enregistrer</button>' : ''}
+            ${isTrain ? '<button class="ghost" id="restart">Rejouer</button>' : ''}
+          </div>
+          ${isEdit ? '<p class="muted status" style="margin-top:10px">Le bouton Enregistrer sauvegarde la ligne dans ton navigateur et te remet au départ.</p>' : ''}
+        </div>
+        <div class="panel">
+          <h2>${esc(r.name)}</h2>
+          <p class="muted">${isView ? 'Mode lecture seule' : isEdit ? 'Construis tes variantes' : 'Répertoire de travail'}</p>
+          <div class="section" style="margin-top:10px;padding-top:12px">
+            <h3>Coups joués</h3>
+            ${pathHTML(isTrain)}
+          </div>
+          <div class="section">
+            <div class="row between"><h3 style="margin:0">Variantes depuis ici</h3><small>${n.children.length} coup(s)</small></div>
+            ${n.children.length ? n.children.map(u => {
+              const m = find(s,u);
+              return `<div class="branch">
+                <button class="branch-main" data-branch="${u}">${esc(label(s,m))}</button>
+                ${isEdit ? `<button data-delete="${u}">Supprimer</button>` : ''}
+              </div>`;
+            }).join('') : '<p class="muted">Aucune suite enregistrée depuis cette position.</p>'}
+          </div>
+          ${isTrain ? `
+            <div class="section">
+              <div class="feedback ${bad ? 'bad' : 'good'}" aria-live="polite">${esc(feedback || 'Retrouve le prochain coup de ton répertoire.')}</div>
+              <div class="row between">
+                <span>Positions réussies : <b>${trainingCount}</b></span>
+                <button id="hint" ${done || s.t!==r.color || trainPending ? 'disabled' : ''}>Indice</button>
+              </div>
+              ${done ? '<p class="muted" style="margin-top:10px">Fin de la ligne. Tu peux rejouer ou compléter ton répertoire.</p>' : ''}
+            </div>` : ''}
+          <div class="section">
+            <h3>Notes stratégiques</h3>
+            ${isEdit
+              ? `<textarea id="note" placeholder="Plan, rupture de pions, cases importantes...">${esc(n.note)}</textarea><p class="muted status">La note est enregistrée quand tu cliques sur Enregistrer.</p>`
+              : `<p class="muted">${esc(n.note || 'Aucune note pour cette position.')}</p>`}
+          </div>
+          ${isEdit ? `
+            <div class="section">
+              <div class="actions">
+                <button id="rename">Renommer</button>
+                <button id="deleteRep">Supprimer le répertoire</button>
+              </div>
+            </div>` : ''}
+        </div>
+      </div>`;
+
+    $('#repSel').onchange = e => changeRep(e.target.value);
+    $('#flip').onclick = () => { flip = !flip; render(); };
+    if(isEdit || isTrain) root.querySelectorAll('[data-square]').forEach(b => b.onclick = () => clickSquare(Number(b.dataset.square)));
+
+    $('#back').onclick = () => { if(path.length){ path.pop(); sel=-1; hintArrow=null; render(); } };
+    $('#start').onclick = () => { path=[]; sel=-1; hintArrow=null; render(); };
+
+    root.querySelectorAll('[data-ply]').forEach(b => b.onclick = () => {
+      path = path.slice(0, Number(b.dataset.ply));
+      sel = -1; hintArrow = null; render();
+    });
+    root.querySelectorAll('[data-branch]').forEach(b => b.onclick = () => {
+      path.push(b.dataset.branch);
+      sel = -1; hintArrow = null; render();
+    });
+
+    if(isEdit){
+      root.querySelectorAll('[data-delete]').forEach(b => b.onclick = () => {
+        const u = b.dataset.delete;
+        if(!confirm('Supprimer ce coup et toutes ses suites ?')) return;
+        const prefix = key([...path,u]);
+        n.children = n.children.filter(x => x!==u);
+        for(const k of Object.keys(r.nodes)) if(k===prefix || k.startsWith(prefix+' ')) delete r.nodes[k];
+        save(); render();
+      });
+
+      $('#note').oninput = e => { n.note = e.target.value; markDirty(); };
+      $('#saveLine').onclick = () => {
+        save();
+        path = [];
+        sel = -1;
+        hintArrow = null;
+        feedback = 'Ligne enregistrée. Tu peux repartir du début.';
+        bad = false;
+        render();
+      };
+      $('#rename').onclick = () => {
+        const v = prompt('Nouveau nom', r.name);
+        if(v?.trim()){
+          r.name = v.trim();
+          save();
+          render();
+        }
+      };
+      $('#deleteRep').onclick = () => {
+        if(confirm('Supprimer définitivement ce répertoire ?')){
+          db.reps = db.reps.filter(x => x.id!==r.id);
+          db.active = db.reps[0]?.id;
+          save();
+          go('home');
+        }
+      };
+    }
+
+    if(isTrain){
+      $('#restart').onclick = () => go('train');
+      $('#hint').onclick = () => {
+        if(!attempted){
+          n.stats.bad++;
+          n.stats.last = Date.now();
+          attempted = true;
+          save();
+        }
+        hintArrow = hintMove();
+        feedback = hintArrow ? 'Indice affiché sur l’échiquier.' : 'Aucun indice disponible ici.';
+        bad = false;
+        render();
+      };
+    }
+  }
+
+  function renderSettings(root){
+    root.innerHTML = `
+      <div class="top">
+        <h1>Sauvegarde et synchronisation</h1>
+        <p class="muted">Tes coups sont enregistrés sur cet appareil. Exporte régulièrement un fichier JSON, puis configure Supabase si tu veux une vraie synchronisation entre appareils.</p>
+      </div>
+      <div class="layout">
+        <div class="panel">
+          <h2>Sur cet appareil</h2>
+          <p>Le fichier JSON contient toutes tes variantes, notes et statistiques.</p>
+          <div class="actions">
+            <button class="primary" id="export">Exporter mes données</button>
+            <button id="import">Restaurer un fichier</button>
+          </div>
+          <p class="warning">La restauration remplace les données locales. Si tu effaces les données du navigateur, tu peux perdre ton répertoire local.</p>
+        </div>
+        <div class="panel">
+          <h2>Mon compte en ligne (optionnel)</h2>
+          <p class="muted">Configure ton projet Supabase avec le fichier SQL fourni. Dans cette V1.1, la sauvegarde cloud reste manuelle.</p>
+          <label class="label" for="cloudUrl">URL du projet</label>
+          <input id="cloudUrl" placeholder="https://…supabase.co" value="${esc(cloudCfg.url)}">
+          <label class="label" for="cloudKey">Clé publique (publishable ou anon)</label>
+          <input id="cloudKey" value="${esc(cloudCfg.key)}" placeholder="sb_publishable_…">
+          <button id="config" style="margin-top:10px">Enregistrer la configuration</button>
+          ${session ? `
+            <p style="margin-top:12px">Connecté : ${esc(session.user?.email || 'compte')}</p>
+            <div class="actions">
+              <button id="push" class="primary">Envoyer vers le cloud</button>
+              <button id="pull">Restaurer depuis le cloud</button>
+              <button id="logout">Déconnexion</button>
+            </div>` : `
+            <label class="label" for="email">Adresse e-mail</label>
+            <input id="email" type="email" autocomplete="username">
+            <label class="label" for="password">Mot de passe</label>
+            <input id="password" type="password" autocomplete="current-password">
+            <button id="login" class="primary" style="margin-top:10px">Se connecter</button>`}
+          <p class="muted" id="cloudMsg" aria-live="polite"></p>
+        </div>
+      </div>`;
+
+    $('#export').onclick = () => {
+      const a = document.createElement('a');
+      const url = URL.createObjectURL(new Blob([JSON.stringify(db,null,2)], {type:'application/json'}));
+      a.href = url;
+      a.download = 'chess-academy-' + new Date().toISOString().slice(0,10) + '.json';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    };
+    $('#import').onclick = () => $('#importFile').click();
+    $('#config').onclick = () => {
+      try{
+        const u = new URL($('#cloudUrl').value.trim());
+        if(u.protocol !== 'https:' || !u.hostname.endsWith('.supabase.co')) throw Error('URL Supabase HTTPS requise');
+        const k = $('#cloudKey').value.trim();
+        if(!k || k.startsWith('sb_secret_')) throw Error('Utilise uniquement une clé publique');
+        if(k.split('.').length===3){
+          const payload = JSON.parse(atob(k.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));
+          if(payload.role !== 'anon') throw Error('Clé anon requise, jamais service_role');
+        }
+        cloudCfg = {url:u.origin, key:k};
+        localStorage.setItem('chessAcademy.cloud', JSON.stringify(cloudCfg));
+        session = null;
+        render();
+        cloudMessage('Configuration enregistrée.');
+      }catch(e){ cloudMessage(e.message); }
+    };
+
+    if(!session){
+      $('#login').onclick = async () => {
+        try{
+          const email = $('#email').value, password = $('#password').value;
+          session = await api('/auth/v1/token?grant_type=password', {method:'POST', body:JSON.stringify({email,password})}, false);
+          render();
+          cloudMessage('Connecté.');
+        }catch(e){ cloudMessage(e.message); }
+      };
+    }else{
+      $('#logout').onclick = () => { session = null; render(); cloudMessage('Déconnecté.'); };
+      $('#push').onclick = async () => {
+        try{
+          await ensureSession();
+          if(!confirm('Remplacer la sauvegarde cloud par tes données locales ?')) return;
+          await api('/rest/v1/chess_academy?on_conflict=user_id', {
+            method:'POST',
+            headers:{Prefer:'resolution=merge-duplicates,return=minimal'},
+            body:JSON.stringify({user_id:session.user.id,data:db,updated_at:new Date().toISOString()})
+          });
+          cloudMessage('Sauvegarde cloud envoyée.');
+        }catch(e){ cloudMessage(e.message); }
+      };
+      $('#pull').onclick = async () => {
+        try{
+          await ensureSession();
+          const rows = await api('/rest/v1/chess_academy?select=data,updated_at&user_id=eq.'+encodeURIComponent(session.user.id));
+          if(!rows.length) throw Error('Aucune sauvegarde en ligne.');
+          const data = validate(rows[0].data);
+          if(confirm('Remplacer les données locales par la sauvegarde du '+new Date(rows[0].updated_at).toLocaleString('fr-FR')+' ?')){
+            db = data;
+            save();
+            cloudMessage('Sauvegarde restaurée.');
+          }
+        }catch(e){ cloudMessage(e.message); }
+      };
+    }
+  }
+
+  function cloudMessage(t){ const x = $('#cloudMsg'); if(x) x.textContent = t; }
+
+  async function api(path, options={}, auth=true){
+    if(!cloudCfg.url || !cloudCfg.key) throw Error('Configure le projet Supabase en premier.');
+    const headers = {'Content-Type':'application/json', apikey:cloudCfg.key, ...(auth && session ? {Authorization:'Bearer '+session.access_token} : {}), ...options.headers};
+    const response = await fetch(cloudCfg.url + path, {...options, headers});
+    const text = await response.text();
+    const v = text ? JSON.parse(text) : null;
+    if(!response.ok) throw Error(v?.msg || v?.message || v?.error_description || ('Erreur HTTP '+response.status));
+    return v;
+  }
+
+  async function ensureSession(){
+    if(!session) throw Error('Connecte-toi.');
+    if(session.expires_at && session.expires_at < Date.now()/1000 + 60){
+      session = await api('/auth/v1/token?grant_type=refresh_token', {method:'POST', body:JSON.stringify({refresh_token:session.refresh_token})}, false);
+    }
+  }
+
+  function validate(d){
+    if(d?.version!==1 || !Array.isArray(d.reps) || !d.reps.length) throw Error('Format de sauvegarde non reconnu');
+    const ids = new Set();
+    for(const r of d.reps){
+      if(typeof r.id!=='string' || ids.has(r.id) || typeof r.name!=='string' || !['w','b'].includes(r.color) || !r.nodes?.['']) throw Error('Répertoire invalide');
+      ids.add(r.id);
+      const seen = new Set();
+      function walk(p,s){
+        const k = key(p), n = r.nodes[k];
+        if(seen.has(k) || !n || !Array.isArray(n.children) || typeof n.note!=='string' || !n.stats || !['ok','bad','last'].every(f=>Number.isFinite(n.stats[f]) && n.stats[f]>=0)) throw Error('Position invalide');
+        seen.add(k);
+        for(const u of n.children){
+          const m = find(s,u);
+          if(!m) throw Error('Coup illégal : '+u);
+          walk([...p,u], apply(s,m));
+        }
+      }
+      walk([], initial());
+      if(seen.size !== Object.keys(r.nodes).length) throw Error('Arbre incohérent');
+    }
+    if(!ids.has(d.active)) d.active = d.reps[0].id;
+    return d;
+  }
+
+  function clickSquare(i){
+    const s = position(), r = active(), n = current();
+    if(tab==='train' && (done || trainPending || s.t!==r.color)) return;
+    if(tab!=='edit' && tab!=='train') return;
+
+    if(sel>=0){
+      const possible = legal(s).filter(m => m.f===sel && m.to===i);
+      if(possible.length){
+        let m = possible[0];
+        if(possible.length>1){
+          const p = prompt('Promotion : D, T, F ou C', 'D');
+          if(p===null) return;
+          const code = {D:'q',T:'r',F:'b',C:'n'}[p.toUpperCase()];
+          m = possible.find(x=>x.promo===code) || m;
+        }
+        const u = uci(m);
+        sel = -1;
+        hintArrow = null;
+
+        if(tab==='edit'){
+          if(!n.children.includes(u)) n.children.push(u);
+          path.push(u);
+          r.nodes[key(path)] ??= node();
+          markDirty();
+          render();
+        }else if(tab==='train'){
+          if(!n.children.includes(u)){
+            if(!attempted){
+              n.stats.bad++;
+              n.stats.last = Date.now();
+              save();
+              attempted = true;
+            }
+            feedback = 'Ce coup ne figure pas dans ton répertoire. Réessaie.';
+            bad = true;
+            render();
+            return;
+          }
+          if(!attempted){
+            n.stats.ok++;
+            trainingCount++;
+          }
+          n.stats.last = Date.now();
+          save();
+          path.push(u);
+          attempted = false;
+          feedback = 'Correct.';
+          bad = false;
+          render();
+          advance();
+        }
+        return;
+      }
+    }
+
+    sel = s.b[i]?.[0]===s.t ? (sel===i ? -1 : i) : -1;
+    render();
+  }
+
+  function weight(r,p){
+    const n = r.nodes[key(p)], s = n.stats;
+    const w = 1 + 2*s.bad/(1+s.ok) + (s.last ? Math.min(3,(Date.now()-s.last)/86400000) : 2);
+    return w + Math.max(0,...n.children.map(u=>weight(r,[...p,u]))) / 2;
+  }
+
+  function advance(){
+    if(tab!=='train') return;
+    const r = active(), n = current(), s = position();
+    if(!n.children.length){
+      done = true;
+      feedback = path.length ? 'Fin de la variante enregistrée.' : 'Ce répertoire est vide. Ajoute des coups dans l’éditeur.';
+      bad = false;
+      render();
+      return;
+    }
+    if(s.t===r.color){ render(); return; }
+
+    const arr = n.children.map(u=>({u,w:weight(r,[...path,u])}));
+    let z = Math.random()*arr.reduce((a,x)=>a+x.w,0);
+    const chosen = arr.find(x => (z -= x.w) <= 0) || arr.at(-1);
+    const epoch = trainEpoch;
+    trainPending = true;
+    render();
+    setTimeout(() => {
+      if(tab!=='train' || epoch!==trainEpoch) return;
+      trainPending = false;
+      path.push(chosen.u);
+      sel = -1;
+      hintArrow = null;
+      render();
+      advance();
+    }, 400);
+  }
+
+  function render(){
+    document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('active', b.dataset.tab===tab));
+    const root = $('#main');
+    if(tab==='home') return renderHome(root);
+    if(tab==='settings') return renderSettings(root);
+    if(tab==='view' || tab==='edit' || tab==='train') return renderStudy(root, tab);
+  }
+
+  $('#importFile').onchange = async e => {
+    const f = e.target.files[0];
+    e.target.value = '';
+    if(!f) return;
+    try{
+      const data = validate(JSON.parse(await f.text()));
+      if(confirm('Remplacer toutes les données locales ?')){
+        db = data;
+        save();
+        go('home');
+      }
+    }catch(x){
+      alert('Import impossible : ' + x.message);
+    }
+  };
+
+  $('#nav').querySelectorAll('button').forEach(b => b.onclick = () => go(b.dataset.tab));
+
+  updateSaveStatus('Mode local');
+  render();
+  </script>
+</body>
+</html>
