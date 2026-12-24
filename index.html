@@ -111,21 +111,25 @@
       nav button{font-size:13px;padding:7px 10px}
       .board-shell{width:100%}
     }
+    .notice{max-width:1344px;margin:12px auto 0;padding:12px 16px;border:1px solid var(--accent);border-radius:10px;background:#283323;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+    .notice button{white-space:nowrap}.danger{color:#ffb6ad}.history-item{padding:12px 0;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.history-item:last-child{border-bottom:0}.history-item p{margin:4px 0}.history-item strong{overflow-wrap:anywhere}.history-item .actions{margin:0}.recovery-panel{margin-top:18px}.sq:disabled{opacity:1;cursor:default}
   </style>
 </head>
 <body>
   <header>
-    <div class="brand"><span>♞</span>Chess Academy <small style="font-size:11px">V1.1</small></div>
+    <div class="brand"><span>♞</span>Chess Academy <small style="font-size:11px">V1.2</small></div>
     <nav id="nav">
       <button data-tab="home">Vue d’ensemble</button>
       <button data-tab="view">Voir</button>
       <button data-tab="edit">Répertoire</button>
       <button data-tab="train">Entraînement</button>
       <button data-tab="settings">Sauvegarde</button>
+      <button data-tab="trash" id="trashTab">Corbeille</button>
     </nav>
     <small id="saveStatus">Mode local</small>
   </header>
 
+  <div id="notice" class="notice hidden" role="status" aria-live="polite"></div>
   <main id="main"></main>
   <input type="file" id="importFile" accept="application/json,.json" hidden>
 
@@ -300,9 +304,23 @@
   }
 
   const STORE = 'chessAcademy.v1';
-  let db;
-  try { db = JSON.parse(localStorage.getItem(STORE)) || seed(); }
-  catch { db = seed(); }
+  const HISTORY_LIMIT = 20;
+  const HISTORY_BUDGET = 1500000; // caractères JSON, pas octets; limite prudente
+  const copy = x => JSON.parse(JSON.stringify(x));
+  function normalize(d){
+    if(!Array.isArray(d.trash)) d.trash=[];
+    if(!Array.isArray(d.history)) d.history=[];
+    return d;
+  }
+  function snapshot(d){ return {version:1,reps:copy(d.reps),active:d.active??null,updated:d.updated||Date.now()}; }
+  function structural(d){ return JSON.stringify(d.reps,(k,v)=>k==='stats'?undefined:v); }
+  let db, lastRaw=null, loadProblem=false;
+  try {
+    lastRaw=localStorage.getItem(STORE);
+    db=validateRecovery(normalize(lastRaw ? validate(JSON.parse(lastRaw)) : seed()));
+  } catch { db=normalize(seed()); loadProblem=true; }
+  let lastSaved=snapshot(db);
+  let undoId=null;
 
   let tab = 'home', path = [], sel = -1, flip = false, feedback = '', bad = false,
       done = false, attempted = false, trainingCount = 0, trainEpoch = 0, trainPending = false,
@@ -312,15 +330,135 @@
   try { cloudCfg = JSON.parse(localStorage.getItem('chessAcademy.cloud')) || cloudCfg; } catch {}
 
   function updateSaveStatus(msg){ $('#saveStatus').textContent = msg; }
-  function save(){
-    db.updated = Date.now();
-    try{
-      localStorage.setItem(STORE, JSON.stringify(db));
-      editDirty = false;
-      updateSaveStatus('Sauvegardé sur cet appareil');
-    }catch{
-      updateSaveStatus('Stockage indisponible : exporter un fichier');
+  function save(reason='Modification du répertoire', force=false){
+    let history=Array.isArray(db.history)?db.history.slice():[];
+    const now=Date.now();
+    const changed=structural(lastSaved)!==structural(db);
+    const dayChanged=new Date(lastSaved.updated).toDateString()!==new Date(now).toDateString();
+    if(force||changed||dayChanged){
+      history.unshift({id:uid(),at:now,reason,data:snapshot(lastSaved)});
     }
+    history=history.slice(0,HISTORY_LIMIT);
+    while(history.length>1&&JSON.stringify(history).length>HISTORY_BUDGET)history.pop();
+    try{
+      if(loadProblem)throw Error('La sauvegarde précédente n’a pas pu être lue. Exporte tes données avant toute modification.');
+      if(localStorage.getItem(STORE)!==lastRaw)throw Error('Les données ont changé dans un autre onglet. Exporte tes modifications si nécessaire, puis recharge le site.');
+      let serialized;
+      while(true){
+        serialized=JSON.stringify({...db,updated:now,history});
+        try{localStorage.setItem(STORE,serialized);break;}
+        catch(e){if(history.length>1&&(e.name==='QuotaExceededError'||e.code===22)){history.pop();continue;}throw e;}
+      }
+      lastRaw=serialized;
+      db.updated=now;
+      db.history=history;
+      lastSaved=snapshot(db);
+      editDirty=false;
+      updateSaveStatus('Sauvegardé sur cet appareil');
+      return true;
+    }catch(e){
+      updateSaveStatus('Sauvegarde impossible — exporte tes données');
+      alert('Sauvegarde impossible : '+(e.message||'stockage indisponible')+'\nLa dernière sauvegarde locale reste intacte.');
+      return false;
+    }
+  }
+  function ensureDraftSaved(){
+    if(!editDirty)return true;
+    return confirm('Des modifications ne sont pas encore enregistrées. Les enregistrer avant de continuer ? (Annuler pour rester ici)')&&save('Ligne ou note enregistrée');
+  }
+  function transaction(reason,action,force=true){
+    const before=copy(db),dirty=editDirty;
+    try{action();}catch(e){db=before;editDirty=dirty;alert(e.message);return false;}
+    if(save(reason,force))return true;
+    db=before;editDirty=dirty;return false;
+  }
+  function notify(message,id=null){
+    undoId=id;
+    const el=$('#notice');
+    el.classList.remove('hidden');
+    el.innerHTML=`<span>${esc(message)}</span><div class="row">${id?'<button id="undoDelete" class="primary">Annuler la suppression</button>':''}<button id="dismissNotice" class="ghost" aria-label="Fermer la notification">✕</button></div>`;
+    if(id)$('#undoDelete').onclick=()=>restoreTrash(id);
+    $('#dismissNotice').onclick=()=>{el.classList.add('hidden');undoId=null;};
+  }
+  const dateLabel = t => new Date(t).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'});
+  function deleteRepertoire(r){
+    if(!ensureDraftSaved()||!confirm('Mettre « '+r.name+' » dans la corbeille ? Toutes ses variantes, notes et statistiques seront récupérables.'))return;
+    const id=uid();
+    if(transaction('Avant suppression de '+r.name,()=>{
+      db.trash.unshift({id,type:'rep',at:Date.now(),name:r.name,rep:copy(r),index:db.reps.findIndex(x=>x.id===r.id)});
+      db.reps=db.reps.filter(x=>x.id!==r.id);
+      db.active=db.reps[0]?.id??null;
+    })){
+      go('home');notify('« '+r.name+' » déplacé dans la corbeille.',id);
+    }else render();
+  }
+  function deleteBranch(r,u,s){
+    if(!ensureDraftSaved()||!confirm('Mettre ce coup et toutes ses suites dans la corbeille ?'))return;
+    const id=uid(),prefix=key([...path,u]),parent=key(path),name=r.name+' — '+label(s,find(s,u));
+    if(transaction('Avant suppression de variante : '+name,()=>{
+      const nodes=Object.fromEntries(Object.entries(r.nodes).filter(([k])=>k===prefix||k.startsWith(prefix+' ')));
+      db.trash.unshift({id,type:'branch',at:Date.now(),name,repId:r.id,parent,u,nodes:copy(nodes),index:r.nodes[parent].children.indexOf(u)});
+      r.nodes[parent].children=r.nodes[parent].children.filter(x=>x!==u);
+      for(const k of Object.keys(nodes))delete r.nodes[k];
+    }))notify('Variante déplacée dans la corbeille.',id);
+    render();
+  }
+  function restoreTrash(id){
+    if(!ensureDraftSaved())return;
+    const item=db.trash.find(x=>x.id===id);
+    if(!item){notify('Cet élément n’est plus dans la corbeille.');return;}
+    let duplicate=false;
+    if(item.type==='rep'){
+      duplicate=db.reps.some(r=>r.id===item.rep.id);
+      if(duplicate&&!confirm('Ce répertoire existe déjà. Restaurer une copie distincte sans écraser tes données actuelles ?'))return;
+    }else{
+      const r=db.reps.find(x=>x.id===item.repId);
+      if(!r||!r.nodes[item.parent]){alert('Restaure d’abord le répertoire ou la variante parente.');return;}
+      if(r.nodes[item.parent].children.includes(item.u)){alert('Ce coup existe déjà. Pour éviter d’écraser des données, la variante reste dans la corbeille. Tu peux aussi consulter l’historique.');return;}
+    }
+    if(transaction('Avant restauration de '+item.name,()=>{
+      if(item.type==='rep'){
+        const r=copy(item.rep);
+        if(duplicate){r.id=uid();r.name+=' (restauré)';}
+        db.reps.splice(Math.max(0,Math.min(item.index??db.reps.length,db.reps.length)),0,r);
+        db.active=r.id;
+      }else{
+        const r=db.reps.find(x=>x.id===item.repId),n=r.nodes[item.parent];
+        n.children.splice(Math.max(0,Math.min(item.index??n.children.length,n.children.length)),0,item.u);
+        Object.assign(r.nodes,copy(item.nodes));
+        db.active=r.id;
+      }
+      db.trash=db.trash.filter(x=>x.id!==id);
+      validate(snapshot(db));
+    })){
+      go('home');notify('« '+item.name+' » restauré.');
+    }else render();
+  }
+  function removeTrash(id){
+    const item=db.trash.find(x=>x.id===id);if(!item)return;
+    if(prompt('Retirer « '+item.name+' » de la corbeille ? Des copies historiques peuvent subsister. Tape SUPPRIMER pour confirmer.')!=='SUPPRIMER')return;
+    if(transaction('Retrait de la corbeille',()=>{db.trash=db.trash.filter(x=>x.id!==id);},false))notify('Élément retiré de la corbeille.');
+    render();
+  }
+  function restoreHistory(id){
+    if(!ensureDraftSaved())return;
+    const h=db.history.find(x=>x.id===id);if(!h)return;
+    if(!confirm('Restaurer les répertoires et statistiques de la copie du '+dateLabel(h.at)+' ? Une copie de ton état actuel sera conservée dans l’historique. La corbeille reste inchangée.'))return;
+    if(transaction('Avant restauration de l’historique',()=>{
+      const d=validate(copy(h.data));
+      db.reps=d.reps;db.active=d.active;
+    })){
+      go('home');notify('Sauvegarde historique restaurée.');
+    }else render();
+  }
+  function renderTrash(root){
+    root.innerHTML=`<div class="top"><h1>Corbeille</h1><p class="muted">Récupère tes répertoires et variantes supprimés. Rien n’est effacé automatiquement de la corbeille.</p></div><div class="panel"><h2>Éléments supprimés (${db.trash.length})</h2>${db.trash.length?db.trash.map(x=>`<div class="history-item"><div><strong>${esc(x.name)}</strong><p class="muted">${x.type==='rep'?'Répertoire complet':'Variante'} · ${esc(dateLabel(x.at))} · ${Object.keys(x.type==='rep'?x.rep.nodes:x.nodes).length} positions</p></div><div class="actions"><button class="primary" data-restore="${esc(x.id)}">Restaurer</button><button class="danger" data-purge="${esc(x.id)}">Retirer de la corbeille</button></div></div>`).join(''):'<p class="muted">La corbeille est vide.</p>'}</div><p class="muted" style="margin-top:14px">Les données sont sur cet appareil. Si tu effaces le stockage du navigateur, la corbeille et l’historique seront aussi effacés.</p><button id="toHistory">Voir l’historique des sauvegardes</button>`;
+    root.querySelectorAll('[data-restore]').forEach(b=>b.onclick=()=>restoreTrash(b.dataset.restore));
+    root.querySelectorAll('[data-purge]').forEach(b=>b.onclick=()=>removeTrash(b.dataset.purge));
+    $('#toHistory').onclick=()=>go('settings');
+  }
+  function historyHTML(){
+    return `<div class="panel recovery-panel"><div class="row between"><h2>Historique automatique</h2><span class="pill">${db.history.length} / ${HISTORY_LIMIT}</span></div><p class="muted">Copies avant les modifications des ouvertures et les restaurations, ainsi qu’au premier enregistrement d’une nouvelle journée. Les plus anciennes copies sont remplacées selon la place disponible.</p>${db.history.length?db.history.map(h=>`<div class="history-item"><div><strong>${esc(h.reason)}</strong><p class="muted">${esc(dateLabel(h.at))} · ${h.data.reps.length} répertoire(s)</p></div><button data-history="${esc(h.id)}">Restaurer</button></div>`).join(''):'<p class="muted">Aucune copie historique pour le moment.</p>'}</div>`;
   }
   function markDirty(){ editDirty = true; updateSaveStatus('Modifications en mémoire — clique sur Enregistrer'); }
 
@@ -355,12 +493,14 @@
   }
 
   function go(t){
+    if(!ensureDraftSaved())return;
+    if(['edit','view','train'].includes(t)&&!active())t='home';
     trainEpoch++;
     trainPending = false;
     tab = t;
     path = [];
     sel = -1;
-    flip = active().color === 'b';
+    flip = active()?.color === 'b';
     feedback = '';
     bad = false;
     done = false;
@@ -372,9 +512,8 @@
   }
 
   function changeRep(id){
-    db.active = id;
-    save();
-    go(tab);
+    if(!ensureDraftSaved()){render();return;}
+    if(transaction('Choix du répertoire',()=>{db.active=id;},false))go(tab);else render();
   }
 
   function repSelect(){
@@ -459,7 +598,7 @@
       </div>
       <div class="row between">
         <h2>Mes ouvertures</h2>
-        <button class="primary" id="newRep">+ Nouvelle ouverture</button>
+        <div class="row"><button id="openTrash">Corbeille (${db.trash.length})</button><button class="primary" id="newRep">+ Nouvelle ouverture</button></div>
       </div>
       <div class="reps">
         ${db.reps.map((x,i)=>`<div class="panel rep">
@@ -475,21 +614,17 @@
       </div>
       <p class="muted">Les répertoires Colle et Caro-Kann sont des points de départ modifiables, pas un répertoire exhaustif.</p>`;
 
+    $('#openTrash').onclick=()=>go('trash');
     $('#newRep').onclick = () => {
       const name = prompt('Nom de l’ouverture :');
       if(!name?.trim()) return;
       const c = confirm('Jouer avec les Blancs ? OK = Blancs, Annuler = Noirs') ? 'w' : 'b';
       const x = rep(name.trim(), c);
-      db.reps.push(x);
-      db.active = x.id;
-      save();
-      go('edit');
+      if(transaction('Avant création de '+x.name,()=>{db.reps.push(x);db.active=x.id;},false))go('edit');else render();
     };
 
     root.querySelectorAll('[data-view],[data-open],[data-train]').forEach(b => b.onclick = () => {
-      db.active = b.dataset.view || b.dataset.open || b.dataset.train;
-      save();
-      go(b.dataset.view ? 'view' : b.dataset.open ? 'edit' : 'train');
+      if(transaction('Choix du répertoire',()=>{db.active=b.dataset.view||b.dataset.open||b.dataset.train;},false))go(b.dataset.view?'view':b.dataset.open?'edit':'train');else render();
     });
   }
 
@@ -523,8 +658,8 @@
           </div>
           ${boardHTML(s, isEdit || isTrain)}
           <div class="actions">
-            <button id="back" ${path.length ? '' : 'disabled'}>← Retour</button>
-            <button id="start" ${path.length ? '' : 'disabled'}>⏮ Début</button>
+            <button id="back" ${!isTrain && path.length ? '' : 'disabled'}>← Retour</button>
+            <button id="start" ${!isTrain && path.length ? '' : 'disabled'}>⏮ Début</button>
             ${isEdit ? '<button class="primary" id="saveLine">Enregistrer</button>' : ''}
             ${isTrain ? '<button class="ghost" id="restart">Rejouer</button>' : ''}
           </div>
@@ -542,8 +677,8 @@
             ${n.children.length ? n.children.map(u => {
               const m = find(s,u);
               return `<div class="branch">
-                <button class="branch-main" data-branch="${u}">${esc(label(s,m))}</button>
-                ${isEdit ? `<button data-delete="${u}">Supprimer</button>` : ''}
+                <button class="branch-main" data-branch="${u}" ${isTrain?'disabled':''}>${esc(label(s,m))}</button>
+                ${isEdit ? `<button data-delete="${u}">Corbeille</button>` : ''}
               </div>`;
             }).join('') : '<p class="muted">Aucune suite enregistrée depuis cette position.</p>'}
           </div>
@@ -566,7 +701,7 @@
             <div class="section">
               <div class="actions">
                 <button id="rename">Renommer</button>
-                <button id="deleteRep">Supprimer le répertoire</button>
+                <button id="deleteRep">Mettre le répertoire à la corbeille</button>
               </div>
             </div>` : ''}
         </div>
@@ -589,18 +724,11 @@
     });
 
     if(isEdit){
-      root.querySelectorAll('[data-delete]').forEach(b => b.onclick = () => {
-        const u = b.dataset.delete;
-        if(!confirm('Supprimer ce coup et toutes ses suites ?')) return;
-        const prefix = key([...path,u]);
-        n.children = n.children.filter(x => x!==u);
-        for(const k of Object.keys(r.nodes)) if(k===prefix || k.startsWith(prefix+' ')) delete r.nodes[k];
-        save(); render();
-      });
+      root.querySelectorAll('[data-delete]').forEach(b=>b.onclick=()=>deleteBranch(r,b.dataset.delete,s));
 
       $('#note').oninput = e => { n.note = e.target.value; markDirty(); };
       $('#saveLine').onclick = () => {
-        save();
+        if(!save('Ligne ou note enregistrée'))return;
         path = [];
         sel = -1;
         hintArrow = null;
@@ -611,19 +739,12 @@
       $('#rename').onclick = () => {
         const v = prompt('Nouveau nom', r.name);
         if(v?.trim()){
-          r.name = v.trim();
-          save();
+          if(!ensureDraftSaved())return;
+          transaction('Avant changement de nom',()=>{r.name=v.trim();},false);
           render();
         }
       };
-      $('#deleteRep').onclick = () => {
-        if(confirm('Supprimer définitivement ce répertoire ?')){
-          db.reps = db.reps.filter(x => x.id!==r.id);
-          db.active = db.reps[0]?.id;
-          save();
-          go('home');
-        }
-      };
+      $('#deleteRep').onclick = ()=>deleteRepertoire(r);
     }
 
     if(isTrain){
@@ -661,7 +782,7 @@
         </div>
         <div class="panel">
           <h2>Mon compte en ligne (optionnel)</h2>
-          <p class="muted">Configure ton projet Supabase avec le fichier SQL fourni. Dans cette V1.1, la sauvegarde cloud reste manuelle.</p>
+          <p class="muted">Configure ton projet Supabase avec le fichier SQL fourni. Dans cette V1.2, la sauvegarde cloud reste manuelle.</p>
           <label class="label" for="cloudUrl">URL du projet</label>
           <input id="cloudUrl" placeholder="https://…supabase.co" value="${esc(cloudCfg.url)}">
           <label class="label" for="cloudKey">Clé publique (publishable ou anon)</label>
@@ -681,8 +802,9 @@
             <button id="login" class="primary" style="margin-top:10px">Se connecter</button>`}
           <p class="muted" id="cloudMsg" aria-live="polite"></p>
         </div>
-      </div>`;
+      </div>${historyHTML()}`;
 
+    root.querySelectorAll('[data-history]').forEach(b=>b.onclick=()=>restoreHistory(b.dataset.history));
     $('#export').onclick = () => {
       const a = document.createElement('a');
       const url = URL.createObjectURL(new Blob([JSON.stringify(db,null,2)], {type:'application/json'}));
@@ -740,9 +862,7 @@
           if(!rows.length) throw Error('Aucune sauvegarde en ligne.');
           const data = validate(rows[0].data);
           if(confirm('Remplacer les données locales par la sauvegarde du '+new Date(rows[0].updated_at).toLocaleString('fr-FR')+' ?')){
-            db = data;
-            save();
-            cloudMessage('Sauvegarde restaurée.');
+            if(replaceFromBackup(data,'Avant restauration cloud')){render();cloudMessage('Sauvegarde restaurée.');}
           }
         }catch(e){ cloudMessage(e.message); }
       };
@@ -769,7 +889,7 @@
   }
 
   function validate(d){
-    if(d?.version!==1 || !Array.isArray(d.reps) || !d.reps.length) throw Error('Format de sauvegarde non reconnu');
+    if(d?.version!==1 || !Array.isArray(d.reps)) throw Error('Format de sauvegarde non reconnu');
     const ids = new Set();
     for(const r of d.reps){
       if(typeof r.id!=='string' || ids.has(r.id) || typeof r.name!=='string' || !['w','b'].includes(r.color) || !r.nodes?.['']) throw Error('Répertoire invalide');
@@ -788,10 +908,45 @@
       walk([], initial());
       if(seen.size !== Object.keys(r.nodes).length) throw Error('Arbre incohérent');
     }
-    if(!ids.has(d.active)) d.active = d.reps[0].id;
+    if(!ids.has(d.active)) d.active = d.reps[0]?.id??null;
     return d;
   }
 
+  function validateRecovery(d){
+    normalize(d);
+    const ids=new Set();
+    for(const x of d.trash){
+      if(!x||typeof x.id!=='string'||ids.has(x.id)||typeof x.name!=='string'||!Number.isFinite(x.at))throw Error('Corbeille invalide');
+      ids.add(x.id);
+      if(x.type==='rep')validate({version:1,reps:[x.rep],active:x.rep?.id});
+      else if(x.type==='branch'){
+        if(typeof x.repId!=='string'||typeof x.parent!=='string'||typeof x.u!=='string'||!x.nodes||typeof x.nodes!=='object')throw Error('Variante supprimée invalide');
+        const parent=x.parent?x.parent.split(' '):[],prefix=key([...parent,x.u]);
+        let state=initial();
+        for(const u of [...parent,x.u]){const m=find(state,u);if(!m)throw Error('Variante supprimée illégale');state=apply(state,m);}
+        const seen=new Set();
+        function walk(k,s){
+          const n=x.nodes[k];if(seen.has(k)||!n||!Array.isArray(n.children)||typeof n.note!=='string'||!n.stats||!['ok','bad','last'].every(f=>Number.isFinite(n.stats[f])&&n.stats[f]>=0))throw Error('Variante supprimée invalide');
+          seen.add(k);for(const u of n.children){const m=find(s,u);if(!m)throw Error('Variante supprimée illégale');walk(k+' '+u,apply(s,m));}
+        }
+        walk(prefix,state);if(seen.size!==Object.keys(x.nodes).length)throw Error('Corbeille incohérente');
+      }else throw Error('Corbeille invalide');
+    }
+    const hi=new Set();
+    for(const h of d.history){if(!h||typeof h.id!=='string'||hi.has(h.id)||typeof h.reason!=='string'||!Number.isFinite(h.at))throw Error('Historique invalide');hi.add(h.id);validate(h.data);}
+    return d;
+  }
+  function replaceFromBackup(data,reason){
+    validateRecovery(data);
+    return transaction(reason,()=>{
+      // Merge recovery material, preserving local entries in case of identifier conflicts.
+      const trash=new Map(data.trash.map(x=>[x.id,x]));for(const x of db.trash)trash.set(x.id,x);
+      const history=new Map(data.history.map(x=>[x.id,x]));for(const x of db.history)history.set(x.id,x);
+      db.reps=copy(data.reps);db.active=data.active;
+      db.trash=[...trash.values()].sort((a,b)=>b.at-a.at);
+      db.history=[...history.values()].sort((a,b)=>b.at-a.at);
+    });
+  }
   function clickSquare(i){
     const s = position(), r = active(), n = current();
     if(tab==='train' && (done || trainPending || s.t!==r.color)) return;
@@ -889,6 +1044,8 @@
   function render(){
     document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('active', b.dataset.tab===tab));
     const root = $('#main');
+    $('#trashTab').textContent='Corbeille'+(db.trash.length?' ('+db.trash.length+')':'');
+    if(tab==='trash')return renderTrash(root);
     if(tab==='home') return renderHome(root);
     if(tab==='settings') return renderSettings(root);
     if(tab==='view' || tab==='edit' || tab==='train') return renderStudy(root, tab);
@@ -901,9 +1058,7 @@
     try{
       const data = validate(JSON.parse(await f.text()));
       if(confirm('Remplacer toutes les données locales ?')){
-        db = data;
-        save();
-        go('home');
+        if(replaceFromBackup(data,'Avant restauration du fichier JSON')){go('home');notify('Fichier restauré.');}
       }
     }catch(x){
       alert('Import impossible : ' + x.message);
@@ -912,7 +1067,9 @@
 
   $('#nav').querySelectorAll('button').forEach(b => b.onclick = () => go(b.dataset.tab));
 
-  updateSaveStatus('Mode local');
+  if(loadProblem){updateSaveStatus('Ancienne sauvegarde illisible — aucune écriture');}
+  else if(!lastRaw||!JSON.parse(lastRaw).history){save('Point de départ V1.2',true);}
+  else updateSaveStatus('Sauvegardé sur cet appareil');
   render();
   </script>
 </body>
