@@ -117,7 +117,7 @@
 </head>
 <body>
   <header>
-    <div class="brand"><span>♞</span>Chess Academy <small style="font-size:11px">V1.2</small></div>
+    <div class="brand"><span>♞</span>Chess Academy <small style="font-size:11px">V1.3</small></div>
     <nav id="nav">
       <button data-tab="home">Vue d’ensemble</button>
       <button data-tab="view">Voir</button>
@@ -330,7 +330,12 @@
   try { cloudCfg = JSON.parse(localStorage.getItem('chessAcademy.cloud')) || cloudCfg; } catch {}
 
   function updateSaveStatus(msg){ $('#saveStatus').textContent = msg; }
-  function save(reason='Modification du répertoire', force=false){
+  function save(reason='Modification du répertoire', force=false, explicitLine=false){
+    // Never allow a background/statistics/metadata save to commit a draft.
+    if(editDirty&&!explicitLine){
+      alert('Enregistre ou abandonne la ligne en cours avant cette action.');
+      return false;
+    }
     let history=Array.isArray(db.history)?db.history.slice():[];
     const now=Date.now();
     const changed=structural(lastSaved)!==structural(db);
@@ -362,11 +367,44 @@
       return false;
     }
   }
-  function ensureDraftSaved(){
+  function discardDraft(){
+    db.reps=copy(lastSaved.reps);
+    db.active=lastSaved.active;
+    editDirty=false;
+    updateSaveStatus('Brouillon abandonné — répertoire inchangé');
+  }
+  function ensureNoDraft(){
     if(!editDirty)return true;
-    return confirm('Des modifications ne sont pas encore enregistrées. Les enregistrer avant de continuer ? (Annuler pour rester ici)')&&save('Ligne ou note enregistrée');
+    if(!confirm('La ligne ou les notes en cours ne sont pas enregistrées. Abandonner les modifications ? (Annuler pour rester ici)'))return false;
+    discardDraft();
+    path=[];sel=-1;hintArrow=null;
+    return true;
+  }
+  function requireCleanDraft(){
+    if(!editDirty)return true;
+    alert('Enregistre ou abandonne la ligne en cours avant cette action.');
+    return false;
+  }
+  // Rebuild only the current line on top of the last committed repertoire.
+  // Previously saved branches are never removed by exploration.
+  function keepDraftOnPath(next){
+    if(!editDirty)return;
+    const working=active(), committed=lastSaved.reps.find(r=>r.id===working.id);
+    if(!committed)throw Error('Répertoire de départ introuvable');
+    const clean=copy(committed);
+    for(let i=0;i<=next.length;i++){
+      const k=key(next.slice(0,i));
+      const src=working.nodes[k];
+      if(!src)throw Error('Position de brouillon introuvable');
+      clean.nodes[k]??=node();
+      clean.nodes[k].note=src.note;
+      if(i<next.length&&!clean.nodes[k].children.includes(next[i]))clean.nodes[k].children.push(next[i]);
+    }
+    db.reps=db.reps.map(r=>r.id===clean.id?clean:r);
+    markDirty();
   }
   function transaction(reason,action,force=true){
+    if(!requireCleanDraft())return false;
     const before=copy(db),dirty=editDirty;
     try{action();}catch(e){db=before;editDirty=dirty;alert(e.message);return false;}
     if(save(reason,force))return true;
@@ -382,7 +420,7 @@
   }
   const dateLabel = t => new Date(t).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'});
   function deleteRepertoire(r){
-    if(!ensureDraftSaved()||!confirm('Mettre « '+r.name+' » dans la corbeille ? Toutes ses variantes, notes et statistiques seront récupérables.'))return;
+    if(!requireCleanDraft()||!confirm('Mettre « '+r.name+' » dans la corbeille ? Toutes ses variantes, notes et statistiques seront récupérables.'))return;
     const id=uid();
     if(transaction('Avant suppression de '+r.name,()=>{
       db.trash.unshift({id,type:'rep',at:Date.now(),name:r.name,rep:copy(r),index:db.reps.findIndex(x=>x.id===r.id)});
@@ -393,7 +431,7 @@
     }else render();
   }
   function deleteBranch(r,u,s){
-    if(!ensureDraftSaved()||!confirm('Mettre ce coup et toutes ses suites dans la corbeille ?'))return;
+    if(!requireCleanDraft()||!confirm('Mettre ce coup et toutes ses suites dans la corbeille ?'))return;
     const id=uid(),prefix=key([...path,u]),parent=key(path),name=r.name+' — '+label(s,find(s,u));
     if(transaction('Avant suppression de variante : '+name,()=>{
       const nodes=Object.fromEntries(Object.entries(r.nodes).filter(([k])=>k===prefix||k.startsWith(prefix+' ')));
@@ -404,7 +442,7 @@
     render();
   }
   function restoreTrash(id){
-    if(!ensureDraftSaved())return;
+    if(!requireCleanDraft())return;
     const item=db.trash.find(x=>x.id===id);
     if(!item){notify('Cet élément n’est plus dans la corbeille.');return;}
     let duplicate=false;
@@ -441,7 +479,7 @@
     render();
   }
   function restoreHistory(id){
-    if(!ensureDraftSaved())return;
+    if(!requireCleanDraft())return;
     const h=db.history.find(x=>x.id===id);if(!h)return;
     if(!confirm('Restaurer les répertoires et statistiques de la copie du '+dateLabel(h.at)+' ? Une copie de ton état actuel sera conservée dans l’historique. La corbeille reste inchangée.'))return;
     if(transaction('Avant restauration de l’historique',()=>{
@@ -460,7 +498,10 @@
   function historyHTML(){
     return `<div class="panel recovery-panel"><div class="row between"><h2>Historique automatique</h2><span class="pill">${db.history.length} / ${HISTORY_LIMIT}</span></div><p class="muted">Copies avant les modifications des ouvertures et les restaurations, ainsi qu’au premier enregistrement d’une nouvelle journée. Les plus anciennes copies sont remplacées selon la place disponible.</p>${db.history.length?db.history.map(h=>`<div class="history-item"><div><strong>${esc(h.reason)}</strong><p class="muted">${esc(dateLabel(h.at))} · ${h.data.reps.length} répertoire(s)</p></div><button data-history="${esc(h.id)}">Restaurer</button></div>`).join(''):'<p class="muted">Aucune copie historique pour le moment.</p>'}</div>`;
   }
-  function markDirty(){ editDirty = true; updateSaveStatus('Modifications en mémoire — clique sur Enregistrer'); }
+  function markDirty(){
+    editDirty=structural(lastSaved)!==structural(db);
+    updateSaveStatus(editDirty?'Brouillon non enregistré — clique sur Enregistrer':'Aucune modification non enregistrée');
+  }
 
   window.addEventListener('beforeunload', e => {
     if(editDirty){
@@ -493,7 +534,7 @@
   }
 
   function go(t){
-    if(!ensureDraftSaved())return;
+    if(!ensureNoDraft())return;
     if(['edit','view','train'].includes(t)&&!active())t='home';
     trainEpoch++;
     trainPending = false;
@@ -512,7 +553,7 @@
   }
 
   function changeRep(id){
-    if(!ensureDraftSaved()){render();return;}
+    if(!ensureNoDraft()){render();return;}
     if(transaction('Choix du répertoire',()=>{db.active=id;},false))go(tab);else render();
   }
 
@@ -647,7 +688,7 @@
         <div style="min-width:280px;max-width:460px;flex:1">${repSelect()}</div>
         <div class="row">
           <span class="pill">${r.color==='w'?'Répertoire blanc':'Répertoire noir'} · ${st.n} positions</span>
-          ${isEdit && editDirty ? '<span class="pill warning">Ligne non enregistrée</span>' : ''}
+          ${isEdit ? `<span id="draftBadge" class="pill warning ${editDirty?'':'hidden'}">Ligne non enregistrée</span>` : ''}
         </div>
       </div>
       <div class="layout">
@@ -660,10 +701,10 @@
           <div class="actions">
             <button id="back" ${!isTrain && path.length ? '' : 'disabled'}>← Retour</button>
             <button id="start" ${!isTrain && path.length ? '' : 'disabled'}>⏮ Début</button>
-            ${isEdit ? '<button class="primary" id="saveLine">Enregistrer</button>' : ''}
+            ${isEdit ? `<button class="primary" id="saveLine">Enregistrer</button><button id="discardLine" ${editDirty?'':'disabled'}>Abandonner</button>` : ''}
             ${isTrain ? '<button class="ghost" id="restart">Rejouer</button>' : ''}
           </div>
-          ${isEdit ? '<p class="muted status" style="margin-top:10px">Le bouton Enregistrer sauvegarde la ligne dans ton navigateur et te remet au départ.</p>' : ''}
+          ${isEdit ? '<p class="muted status" style="margin-top:10px">Seule la ligne affichée (et ses notes) est enregistrée. Revenir en arrière abandonne les coups et notes non enregistrés des positions quittées.</p>' : ''}
         </div>
         <div class="panel">
           <h2>${esc(r.name)}</h2>
@@ -711,12 +752,18 @@
     $('#flip').onclick = () => { flip = !flip; render(); };
     if(isEdit || isTrain) root.querySelectorAll('[data-square]').forEach(b => b.onclick = () => clickSquare(Number(b.dataset.square)));
 
-    $('#back').onclick = () => { if(path.length){ path.pop(); sel=-1; hintArrow=null; render(); } };
-    $('#start').onclick = () => { path=[]; sel=-1; hintArrow=null; render(); };
+    function navigateBack(next){
+      if(isEdit&&editDirty)keepDraftOnPath(next);
+      path=next;sel=-1;hintArrow=null;render();
+    }
+    $('#back').onclick = () => { if(path.length)navigateBack(path.slice(0,-1)); };
+    $('#start').onclick = () => {
+      if(isEdit&&!ensureNoDraft())return;
+      path=[];sel=-1;hintArrow=null;render();
+    };
 
     root.querySelectorAll('[data-ply]').forEach(b => b.onclick = () => {
-      path = path.slice(0, Number(b.dataset.ply));
-      sel = -1; hintArrow = null; render();
+      navigateBack(path.slice(0, Number(b.dataset.ply)));
     });
     root.querySelectorAll('[data-branch]').forEach(b => b.onclick = () => {
       path.push(b.dataset.branch);
@@ -726,9 +773,14 @@
     if(isEdit){
       root.querySelectorAll('[data-delete]').forEach(b=>b.onclick=()=>deleteBranch(r,b.dataset.delete,s));
 
-      $('#note').oninput = e => { n.note = e.target.value; markDirty(); };
+      $('#note').oninput = e => {
+        n.note=e.target.value;markDirty();
+        $('#discardLine').disabled=!editDirty;
+        $('#draftBadge').classList.toggle('hidden',!editDirty);
+      };
       $('#saveLine').onclick = () => {
-        if(!save('Ligne ou note enregistrée'))return;
+        if(editDirty)keepDraftOnPath(path);
+        if(!save('Ligne ou note enregistrée',false,true)){render();return;}
         path = [];
         sel = -1;
         hintArrow = null;
@@ -736,10 +788,14 @@
         bad = false;
         render();
       };
+      $('#discardLine').onclick = () => {
+        if(!ensureNoDraft())return;
+        path=[];sel=-1;hintArrow=null;render();
+      };
       $('#rename').onclick = () => {
         const v = prompt('Nouveau nom', r.name);
         if(v?.trim()){
-          if(!ensureDraftSaved())return;
+          if(!requireCleanDraft())return;
           transaction('Avant changement de nom',()=>{r.name=v.trim();},false);
           render();
         }
@@ -782,7 +838,7 @@
         </div>
         <div class="panel">
           <h2>Mon compte en ligne (optionnel)</h2>
-          <p class="muted">Configure ton projet Supabase avec le fichier SQL fourni. Dans cette V1.2, la sauvegarde cloud reste manuelle.</p>
+          <p class="muted">Configure ton projet Supabase avec le fichier SQL fourni. Dans cette V1.3, la sauvegarde cloud reste manuelle.</p>
           <label class="label" for="cloudUrl">URL du projet</label>
           <input id="cloudUrl" placeholder="https://…supabase.co" value="${esc(cloudCfg.url)}">
           <label class="label" for="cloudKey">Clé publique (publishable ou anon)</label>
@@ -1068,7 +1124,7 @@
   $('#nav').querySelectorAll('button').forEach(b => b.onclick = () => go(b.dataset.tab));
 
   if(loadProblem){updateSaveStatus('Ancienne sauvegarde illisible — aucune écriture');}
-  else if(!lastRaw||!JSON.parse(lastRaw).history){save('Point de départ V1.2',true);}
+  else if(!lastRaw||!JSON.parse(lastRaw).history){save('Point de départ V1.3',true);}
   else updateSaveStatus('Sauvegardé sur cet appareil');
   render();
   </script>
